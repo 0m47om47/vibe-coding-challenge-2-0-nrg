@@ -1,4 +1,4 @@
-import { SPORTS, MARKS } from "../constants.js";
+import { SPORTS, MARKS, POSITIONS } from "../constants.js";
 import { HttpError } from "./httpError.js";
 
 const bad = (message) => new HttpError(400, message);
@@ -18,6 +18,13 @@ export function assertDate(v, name = "date") {
 
 export function assertSport(v, name = "sport") {
   if (!SPORTS.includes(v)) throw bad(`${name} must be one of: ${SPORTS.join(", ")}.`);
+  return v;
+}
+
+export function assertPosition(sport, v) {
+  const names = Object.keys(POSITIONS[sport]);
+  if (names.length === 0) throw bad(`${sport} has no positions.`);
+  if (!names.includes(v)) throw bad(`position for ${sport} must be one of: ${names.join(", ")}.`);
   return v;
 }
 

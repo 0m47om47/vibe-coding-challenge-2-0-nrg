@@ -4,13 +4,15 @@ import { useState } from "react";
 import { FloppyDisk } from "@phosphor-icons/react";
 import { PlayerAvatar } from "@/components/PlayerAvatar";
 import { PhotoUpload } from "@/components/PhotoUpload";
+import { useAuth } from "@/components/AuthProvider";
+import { PositionField, SecondSportFields } from "@/components/SportSelect";
 import { Button, ErrorNote, Field, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
-import type { PlayerStats } from "@/types";
+import type { PlayerStats, Sport } from "@/types";
 
 const digits = (v: string, max: number) => v.replace(/\D/g, "").slice(0, max);
 
-/** Photo, height, weight and nationality. The photo saves as soon as it is uploaded; the rest on Save. */
+/** Position (coach only), photo, height, weight and nationality. The photo saves as soon as it is uploaded; the rest on Save. */
 export function ProfileEditor({
   player,
   onUpdated,
@@ -20,6 +22,10 @@ export function ProfileEditor({
   onUpdated: (p: PlayerStats) => void;
   onDone: () => void;
 }) {
+  const { user } = useAuth();
+  const isCoach = user?.role === "coach";
+  const [position, setPosition] = useState(player.position ?? "");
+  const [second, setSecond] = useState<{ sport: Sport | ""; position: string }>({ sport: player.secondSport ?? "", position: player.secondPosition ?? "" });
   const [height, setHeight] = useState(player.heightCm?.toString() ?? "");
   const [weight, setWeight] = useState(player.weightKg?.toString() ?? "");
   const [nationality, setNationality] = useState(player.nationality ?? "");
@@ -39,7 +45,15 @@ export function ProfileEditor({
 
     setBusy(true);
     try {
-      const { player: saved } = await api.players.update(player.id, { heightCm: h, weightKg: w, nationality: n });
+      const { player: saved } = await api.players.update(player.id, {
+        heightCm: h,
+        weightKg: w,
+        nationality: n,
+        ...(isCoach && position !== (player.position ?? "") ? { position: position || null } : {}),
+        ...(isCoach && (second.sport !== (player.secondSport ?? "") || second.position !== (player.secondPosition ?? ""))
+          ? { secondSport: second.sport || null, secondPosition: second.position || null }
+          : {}),
+      });
       onUpdated(saved);
       onDone();
     } catch (err) {
@@ -63,6 +77,10 @@ export function ProfileEditor({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
+        {isCoach && <PositionField sport={player.sport} value={position} onChange={setPosition} />}
+        {isCoach && (
+          <SecondSportFields main={player.sport} sport={second.sport} position={second.position} onChange={(sport, position) => setSecond({ sport, position })} />
+        )}
         <Field label="Height (cm)">
           <input className={inputClass} inputMode="numeric" value={height} onChange={(e) => setHeight(digits(e.target.value, 3))} autoComplete="off" />
         </Field>

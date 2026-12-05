@@ -1,8 +1,10 @@
 // In browser stand in for the backend API (AGENTS.md §5). Same routes, same rules, same error shapes.
 // State lives in localStorage so a refresh keeps the demo data. Clear it with: localStorage.clear()
+import { plays, sportsOf } from "@/lib/sportStats";
 import { SPORTS } from "@/types";
-import { SPORT_STATS } from "@/lib/sportStats";
+import { POSITIONS, SPORT_STATS } from "@/lib/sportStats";
 import type { AcademySummary, Mark, Player, PlayerStats, PracticeSession, Match, SessionUser, Sport } from "@/types";
+import { squadRequest } from "./squads";
 import { seedDb, type MockAcademy, type MockDb, type MockPlayer, type MockSession, type MockMatch, type MockUser } from "./data";
 
 export interface MockResponse {
@@ -10,7 +12,7 @@ export interface MockResponse {
   body: unknown;
 }
 
-const DB_KEY = "academy-mock-db-v5";
+const DB_KEY = "academy-mock-db-v8";
 const USER_KEY = "academy-mock-user";
 
 const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
@@ -80,6 +82,7 @@ function scoped(db: MockDb, academyId: string): MockDb {
     players: db.players.filter((p) => p.academyId === academyId),
     sessions: db.sessions.filter((s) => s.academyId === academyId),
     matches: db.matches.filter((m) => m.academyId === academyId),
+    squads: db.squads.filter((s) => s.academyId === academyId),
     seq: db.seq,
   };
 }
@@ -93,14 +96,14 @@ function statsFor(db: MockDb, full: Player | MockPlayer): PlayerStats {
   let held = 0;
   let present = 0;
   for (const s of db.sessions) {
-    if (s.status !== "closed" || s.sport !== p.sport) continue;
+    if (s.status !== "closed" || !plays(p, s.sport)) continue;
     const e = s.attendance.find((a) => a.playerId === p.id);
     if (e?.mark) {
       held++;
       if (e.mark === "present") present++;
     }
   }
-  const matches = db.matches.filter((m) => m.sport === p.sport && m.scores.some((x) => x.playerId === p.id)).length;
+  const matches = db.matches.filter((m) => plays(p, m.sport) && m.scores.some((x) => x.playerId === p.id)).length;
   return {
     ...p,
     sessionsHeld: held,
@@ -136,6 +139,12 @@ const BAD_DATE = fail(400, "date must be a real date in YYYY-MM-DD format.");
 const BAD_SPORT = fail(400, `sport must be one of: ${SPORTS.join(", ")}.`);
 
 type Body = Record<string, unknown>;
+
+function badPosition(sport: Sport, v: unknown): MockResponse | null {
+  const names = Object.keys(POSITIONS[sport]);
+  if (names.length === 0) return fail(400, `${sport} has no positions.`);
+  return names.includes(v as string) ? null : fail(400, `position for ${sport} must be one of: ${names.join(", ")}.`);
+}
 
 export async function mockRequest(method: string, path: string, body?: unknown): Promise<MockResponse> {
   await new Promise((r) => setTimeout(r, 150)); // feel like a network call
@@ -233,7 +242,7 @@ export async function mockRequest(method: string, path: string, body?: unknown):
         const sports = Array.isArray(b.sports) ? (b.sports as unknown[]) : [];
         if (sports.length === 0) return fail(400, "Choose at least one sport.");
         if (!sports.every(isSport)) return BAD_SPORT;
-        const stillUsed = academy.sports.filter((s) => !sports.includes(s) && d.players.some((p) => p.sport === s));
+        const stillUsed = academy.sports.filter((s) => !sports.includes(s) && d.players.some((p) => plays(p, s)));
         if (stillUsed.length > 0) {
           return fail(409, `${stillUsed.join(" and ")} still ${stillUsed.length === 1 ? "has" : "have"} players, so it cannot be removed.`, { stillUsed });
         }
@@ -318,7 +327,7 @@ export async function mockRequest(method: string, path: string, body?: unknown):
     if (method === "GET" && seg.length === 1) {
       const sport = q.get("sport");
       if (sport && !isSport(sport)) return BAD_SPORT;
-      let list = d.players.filter((p) => !sport || p.sport === sport).map((p) => statsFor(d, p));
+      let list = d.players.filter((p) => !sport || plays(p, sport as Sport)).map((p) => statsFor(d, p));
       if (me.role === "player") list = list.filter((p) => p.id === me.playerId);
       if (me.role === "scout") list = list.filter((p) => p.ready);
       return ok({ players: list.sort((a, c) => a.name.localeCompare(c.name)) });
@@ -334,34 +343,39 @@ export async function mockRequest(method: string, path: string, body?: unknown):
       const p = d.players.find((x) => x.id === seg[1]);
       if (!p || (me.role === "player" && p.id !== me.playerId)) return fail(404, "Player not found.");
       if (me.role === "scout" && !statsFor(d, p).ready) return fail(404, "Player not found.");
+      const asked = q.get("sport");
+      if (asked && !isSport(asked)) return BAD_SPORT;
+      const sport = (asked ?? p.sport) as Sport;
+      if (!plays(p, sport)) return fail(400, `${p.name} does not play ${sport}.`);
       const sessions = d.sessions
-        .filter((s) => s.status === "closed")
+        .filter((s) => s.status === "closed" && plays(p, s.sport))
         .flatMap((s) => {
           const mark = s.attendance.find((a) => a.playerId === p.id)?.mark;
           return mark ? [{ id: s.id, date: s.date, sport: s.sport, mark }] : [];
         })
         .sort((a, c) => a.date.localeCompare(c.date));
       const matches = d.matches
+        .filter((m) => m.sport === sport)
         .flatMap((m) => {
           const entry = m.scores.find((x) => x.playerId === p.id);
           return entry ? [{ id: m.id, date: m.date, opponent: m.opponent, stats: entry.stats }] : [];
         })
         .sort((a, c) => c.date.localeCompare(a.date));
-      // Academy best in the player's sport: anonymous maxima, same as backend/src/services/peers.js
+      // Academy best in that sport: anonymous maxima, same as backend/src/services/peers.js
       const per = new Map<string, { n: number; sums: Record<string, number> }>();
-      for (const m of d.matches.filter((x) => x.sport === p.sport)) {
+      for (const m of d.matches.filter((x) => x.sport === sport)) {
         for (const e of m.scores) {
           const row = per.get(e.playerId) ?? { n: 0, sums: {} };
           row.n++;
-          for (const f of SPORT_STATS[p.sport]) row.sums[f.key] = (row.sums[f.key] ?? 0) + (e.stats[f.key] ?? 0);
+          for (const f of SPORT_STATS[sport]) row.sums[f.key] = (row.sums[f.key] ?? 0) + (e.stats[f.key] ?? 0);
           per.set(e.playerId, row);
         }
       }
-      const best = Object.fromEntries(SPORT_STATS[p.sport].map((f) => [f.key, 0]));
+      const best = Object.fromEntries(SPORT_STATS[sport].map((f) => [f.key, 0]));
       let most = 0;
       for (const { n, sums } of per.values()) {
         most = Math.max(most, n);
-        for (const f of SPORT_STATS[p.sport]) best[f.key] = Math.max(best[f.key], sums[f.key] / n);
+        for (const f of SPORT_STATS[sport]) best[f.key] = Math.max(best[f.key], sums[f.key] / n);
       }
       return ok({ history: { sessions, matches, peers: { matches: most, best } } });
     }
@@ -372,6 +386,45 @@ export async function mockRequest(method: string, path: string, body?: unknown):
 
       const set: Partial<Record<"photoUrl" | "heightCm" | "weightKg" | "nationality", string | number>> = {};
       const clear: ("photoUrl" | "heightCm" | "weightKg" | "nationality")[] = [];
+      let sports: { secondSport?: Sport; secondPosition?: string } | null = null; // null = not being changed
+      if (b.secondSport !== undefined || b.secondPosition !== undefined) {
+        if (me.role !== "coach") return fail(403, "Only the coach sets a player's sports and positions.");
+        let second = p.secondSport;
+        let secondPosition = p.secondPosition;
+        if (b.secondSport !== undefined) {
+          if (b.secondSport !== null) {
+            if (!isSport(b.secondSport)) return BAD_SPORT;
+            if (!runs(b.secondSport)) return NOT_RUN(b.secondSport);
+            if (b.secondSport === p.sport) return fail(400, "The second sport must be different from the main sport.");
+          }
+          second = (b.secondSport as Sport | null) ?? undefined;
+          if (second !== p.secondSport) {
+            const draft = d.squads.find((s) => s.sport === p.secondSport && s.status === "draft" && s.members.some((x) => x.playerId === p.id));
+            if (draft) return fail(409, `${p.name} is in the draft ${draft.sport} squad on ${draft.date}. Take them out or discard it first.`);
+            secondPosition = undefined; // a position belongs to its sport
+          }
+        }
+        if (b.secondPosition !== undefined) {
+          if (b.secondPosition !== null) {
+            if (!second) return fail(400, "Choose the second sport first.");
+            const refused = badPosition(second, b.secondPosition);
+            if (refused) return refused;
+          }
+          secondPosition = (b.secondPosition as string | null) ?? undefined;
+        }
+        sports = { secondSport: second, secondPosition };
+      }
+      let unsetPosition = false;
+      let newPosition: string | undefined;
+      if (b.position !== undefined) {
+        if (me.role !== "coach") return fail(403, "Only the coach sets a player's position.");
+        if (b.position === null) unsetPosition = true;
+        else {
+          const refused = badPosition(p.sport, b.position);
+          if (refused) return refused;
+          newPosition = b.position as string;
+        }
+      }
       const wholeNumber = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
       if (b.heightCm !== undefined) {
@@ -398,10 +451,18 @@ export async function mockRequest(method: string, path: string, body?: unknown):
           return fail(400, "photoUrl must be the photo you just uploaded for this player.");
         } else set.photoUrl = b.photoUrl;
       }
-      if (Object.keys(set).length + clear.length === 0) {
-        return fail(400, "Send at least one of: photoUrl, heightCm, weightKg, nationality.");
+      if (Object.keys(set).length + clear.length === 0 && !unsetPosition && !newPosition && !sports) {
+        return fail(400, "Send at least one of: position, secondSport, secondPosition, photoUrl, heightCm, weightKg, nationality.");
       }
       Object.assign(p, set);
+      if (newPosition) p.position = newPosition;
+      if (unsetPosition) delete p.position;
+      if (sports) {
+        delete p.secondSport;
+        delete p.secondPosition;
+        if (sports.secondSport) p.secondSport = sports.secondSport;
+        if (sports.secondPosition) p.secondPosition = sports.secondPosition;
+      }
       for (const k of clear) delete p[k];
       saveDb(db);
       return ok({ player: statsFor(d, p) });
@@ -428,13 +489,38 @@ export async function mockRequest(method: string, path: string, body?: unknown):
       if (db.users.some((u) => u.username === username || u.email === username)) {
         return fail(409, `The username "${username}" is already taken.`);
       }
-      const player: MockPlayer = { id: nextId(db, "p"), academyId: academy.id, name, age: b.age as number, sport: b.sport };
+      const position = typeof b.position === "string" && b.position ? b.position : undefined;
+      const refused = position ? badPosition(b.sport, position) : null;
+      if (refused) return refused;
+      const secondSport = typeof b.secondSport === "string" && b.secondSport ? b.secondSport : undefined;
+      if (secondSport) {
+        if (!isSport(secondSport)) return BAD_SPORT;
+        if (!runs(secondSport)) return NOT_RUN(secondSport);
+        if (secondSport === b.sport) return fail(400, "The second sport must be different from the main sport.");
+      }
+      const secondPosition = typeof b.secondPosition === "string" && b.secondPosition ? b.secondPosition : undefined;
+      if (secondPosition) {
+        if (!secondSport) return fail(400, "Choose the second sport first.");
+        const bad = badPosition(secondSport as Sport, secondPosition);
+        if (bad) return bad;
+      }
+      const player: MockPlayer = { id: nextId(db, "p"), academyId: academy.id, name, age: b.age as number, sport: b.sport, ...(position ? { position } : {}), ...(secondSport ? { secondSport: secondSport as Sport } : {}), ...(secondPosition ? { secondPosition } : {}) };
       db.players.push(player);
       db.users.push({ id: nextId(db, "u"), username, password, role: "player", playerId: player.id, academyId: academy.id });
       saveDb(db);
       const { academyId: _a, ...out } = player;
       return ok({ player: out }, 201);
     }
+  }
+
+  // ---- trial squads
+  if (seg[0] === "squads") {
+    return squadRequest({
+      method, seg, q, body: b, me, db, d, academy,
+      stats: (p) => statsFor(d, p),
+      newId: () => nextId(db, "q"),
+      save: () => saveDb(db),
+    });
   }
 
   // ---- everything below is coach only
@@ -460,7 +546,7 @@ export async function mockRequest(method: string, path: string, body?: unknown):
         sport: b.sport,
         status: "open",
         attendance: d.players
-          .filter((p) => p.sport === b.sport)
+          .filter((p) => plays(p, b.sport as Sport))
           .sort((a, c) => a.name.localeCompare(c.name))
           .map((p) => ({ playerId: p.id, mark: null })),
       };
@@ -553,7 +639,7 @@ export async function mockRequest(method: string, path: string, body?: unknown):
         .map((s) => {
           const p = d.players.find((x) => x.id === s.playerId);
           if (!p) return { playerId: s.playerId, playerName: "Unknown player", reason: "does not exist" };
-          if (p.sport !== b.sport) return { playerId: p.id, playerName: p.name, reason: `plays ${p.sport}, not ${b.sport}` };
+          if (!plays(p, b.sport as Sport)) return { playerId: p.id, playerName: p.name, reason: `plays ${sportsOf(p).join(" and ")}, not ${b.sport}` };
           const absent = d.sessions.some(
             (x) => x.date === b.date && x.sport === b.sport && x.attendance.some((a) => a.playerId === p.id && a.mark === "absent")
           );
@@ -582,5 +668,5 @@ function presentOn(db: MockDb, date: string, sport: Sport): Player[] {
     if (s.date !== date || s.sport !== sport) continue;
     for (const a of s.attendance) if (a.mark === "present") ids.add(a.playerId);
   }
-  return db.players.filter((p) => ids.has(p.id) && p.sport === sport).sort((a, c) => a.name.localeCompare(c.name));
+  return db.players.filter((p) => ids.has(p.id) && plays(p, sport)).sort((a, c) => a.name.localeCompare(c.name));
 }

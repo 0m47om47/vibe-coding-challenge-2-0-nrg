@@ -139,15 +139,26 @@ export function Badge({ tone = "neutral", icon, children }: { tone?: Tone; icon?
   );
 }
 
-// The signature detail: a small dot in the sport's Onthi accent next to the name. Colour marks the sport and nothing else.
+// The signature detail: each sport has one bright colour. Colour marks the sport and nothing else.
 export const SPORT_DOT: Record<string, string> = {
-  Football: "bg-go",
-  Cricket: "bg-sport-sky",
-  Badminton: "bg-sport-purple",
-  Volleyball: "bg-sport-peach",
-  Kabaddi: "bg-accent-ink",
-  Hockey: "bg-sport-yellow",
-  "Table Tennis": "bg-sport-lilac",
+  Football: "bg-sport-football",
+  Cricket: "bg-sport-cricket",
+  Badminton: "bg-sport-badminton",
+  Volleyball: "bg-sport-volleyball",
+  Kabaddi: "bg-sport-kabaddi",
+  Hockey: "bg-sport-hockey",
+  "Table Tennis": "bg-sport-table-tennis",
+};
+
+/** The sport bar's buttons: a light tint of the sport's colour, solid when chosen. Light fills take dark text. */
+export const SPORT_TAB: Record<string, { on: string; off: string }> = {
+  Football: { on: "bg-sport-football text-dark-deep", off: "bg-sport-football/15 text-ink hover:bg-sport-football/30" },
+  Cricket: { on: "bg-sport-cricket text-on-primary", off: "bg-sport-cricket/10 text-ink hover:bg-sport-cricket/20" },
+  Badminton: { on: "bg-sport-badminton text-on-primary", off: "bg-sport-badminton/10 text-ink hover:bg-sport-badminton/20" },
+  Volleyball: { on: "bg-sport-volleyball text-dark-deep", off: "bg-sport-volleyball/20 text-ink hover:bg-sport-volleyball/40" },
+  Kabaddi: { on: "bg-sport-kabaddi text-on-primary", off: "bg-sport-kabaddi/10 text-ink hover:bg-sport-kabaddi/20" },
+  Hockey: { on: "bg-sport-hockey text-dark-deep", off: "bg-sport-hockey/15 text-ink hover:bg-sport-hockey/30" },
+  "Table Tennis": { on: "bg-sport-table-tennis text-on-primary", off: "bg-sport-table-tennis/10 text-ink hover:bg-sport-table-tennis/20" },
 };
 
 export function SportTag({ sport, onDark }: { sport: string; onDark?: boolean }) {

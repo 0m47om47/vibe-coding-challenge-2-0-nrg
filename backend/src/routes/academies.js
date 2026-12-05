@@ -1,3 +1,4 @@
+import { playsFilter } from "../utils/sports.js";
 import { Router } from "express";
 import Academy from "../models/Academy.js";
 import Player from "../models/Player.js";
@@ -42,7 +43,7 @@ router.patch("/academy", requireAuth, requireRole("coach"), async (req, res) => 
     const sports = assertSportList(body.sports);
     const removed = req.academy.sports.filter((s) => !sports.includes(s));
     const stillUsed = [];
-    for (const s of removed) if (await Player.exists({ academyId: req.academy._id, sport: s })) stillUsed.push(s);
+    for (const s of removed) if (await Player.exists({ academyId: req.academy._id, ...playsFilter(s) })) stillUsed.push(s);
     if (stillUsed.length > 0) {
       throw new HttpError(409, `${stillUsed.join(" and ")} still ${stillUsed.length === 1 ? "has" : "have"} players, so it cannot be removed.`, { stillUsed });
     }

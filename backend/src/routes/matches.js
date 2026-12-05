@@ -1,3 +1,4 @@
+import { playsFilter } from "../utils/sports.js";
 import { Router } from "express";
 import Player from "../models/Player.js";
 import Session from "../models/Session.js";
@@ -49,7 +50,7 @@ router.get("/eligible", async (req, res) => {
   const marks = marksFromSessions(sessions);
   const presentIds = [...marks].filter(([, m]) => m === "present").map(([id]) => id);
 
-  const players = await Player.find({ academyId: req.user.academyId, _id: { $in: presentIds }, sport }).sort({ name: 1 });
+  const players = await Player.find({ academyId: req.user.academyId, _id: { $in: presentIds }, ...playsFilter(sport) }).sort({ name: 1 });
   res.json({ players: players.map(playerJSON) });
 });
 

@@ -1,5 +1,5 @@
 // Mock data matching AGENTS.md §9. Used only when NEXT_PUBLIC_USE_MOCKS=true.
-import { SPORTS, type Mark, type Player, type Role, type Sport } from "@/types";
+import { SPORTS, type FocusStat, type Mark, type Player, type Role, type Sport } from "@/types";
 
 export interface MockUser {
   id: string;
@@ -41,12 +41,25 @@ export interface MockMatch {
   scores: { playerId: string; stats: Record<string, number> }[];
 }
 
+type MockEntry = { playerId: string; average: number | null; position?: string; focus?: FocusStat[] };
+
+export interface MockSquad {
+  id: string;
+  academyId: string;
+  date: string;
+  sport: Sport;
+  status: "draft" | "locked";
+  members: MockEntry[];
+  others: MockEntry[];
+}
+
 export interface MockDb {
   academies: MockAcademy[];
   users: MockUser[];
   players: MockPlayer[];
   sessions: MockSession[];
   matches: MockMatch[];
+  squads: MockSquad[];
   seq: number;
 }
 
@@ -56,20 +69,29 @@ type Squad = {
 };
 
 // Same data as backend/scripts/seed.js (AGENTS.md §9).
+const PLAYER_POSITIONS: Record<string, string> = {
+  Aarav: "Forward", Bina: "Midfielder", Chandan: "Goalkeeper",
+  Dev: "Batsman", Esha: "Bowler", Farhan: "Wicketkeeper", Rohan: "Batsman", Sneha: "All-rounder", Meera: "All-rounder", Amit: "Bowler",
+  Indu: "All-rounder", Jay: "Attacker", Ritu: "Server", Sameer: "Blocker",
+  Kiran: "Raider", Lakshmi: "All-rounder",
+  Manoj: "Midfielder", Nisha: "Forward",
+  Sahil: "Goalkeeper", Tanvi: "Defender",
+};
+const positionOf = (name: string) => (PLAYER_POSITIONS[name] ? { position: PLAYER_POSITIONS[name] } : {});
 const DAYS = ["2026-10-25", "2026-10-27", "2026-10-29", "2026-11-01"];
 const SQUADS: Record<Sport, Squad> = {
   Football: {
     players: [["Aarav", 19, 172, 61, "PPPP"], ["Bina", 18, 165, 54, "APPP"], ["Chandan", 20, 176, 66, "PPAA"]],
     matches: [
-      [2, "Dumka Strikers", { Aarav: { goals: 2, assists: 0 }, Bina: { goals: 1, assists: 1 } }],
-      [3, "Santhal Pargana FC", { Aarav: { goals: 1, assists: 1 }, Bina: { goals: 0, assists: 0 } }],
+      [2, "Dumka Strikers", { Aarav: { goals: 2, assists: 0, tackles: 1, saves: 0 }, Bina: { goals: 1, assists: 1, tackles: 3, saves: 0 } }],
+      [3, "Santhal Pargana FC", { Aarav: { goals: 1, assists: 1, tackles: 0, saves: 0 }, Bina: { goals: 0, assists: 0, tackles: 2, saves: 0 } }],
     ],
   },
   Cricket: {
-    players: [["Dev", 19, 175, 64, "PPPP"], ["Esha", 18, 160, 50, "PPPA"], ["Farhan", 21, 178, 70, "APAP"]],
+    players: [["Dev", 19, 175, 64, "PPPP"], ["Esha", 18, 160, 50, "PPPA"], ["Farhan", 21, 178, 70, "APAP"], ["Rohan", 20, 180, 73, "PPPP"], ["Sneha", 19, 166, 55, "PPPP"], ["Meera", 18, 163, 53, "PPPP"], ["Amit", 21, 172, 66, "PPPA"]],
     matches: [
-      [1, "Deoghar Blasters", { Dev: { runs: 48, wickets: 1, catches: 1 }, Esha: { runs: 22, wickets: 3, catches: 0 }, Farhan: { runs: 0, wickets: 0, catches: 0 } }],
-      [2, "Godda Giants", { Dev: { runs: 71, wickets: 0, catches: 2 }, Esha: { runs: 9, wickets: 2, catches: 1 } }],
+      [1, "Deoghar Blasters", { Dev: { runs: 48, wickets: 1, catches: 1 }, Esha: { runs: 22, wickets: 3, catches: 0 }, Farhan: { runs: 0, wickets: 0, catches: 0 }, Rohan: { runs: 55, wickets: 0, catches: 1 }, Sneha: { runs: 36, wickets: 1, catches: 0 }, Meera: { runs: 33, wickets: 2, catches: 1 }, Amit: { runs: 5, wickets: 1, catches: 0 } }],
+      [2, "Godda Giants", { Dev: { runs: 71, wickets: 0, catches: 2 }, Esha: { runs: 9, wickets: 2, catches: 1 }, Rohan: { runs: 41, wickets: 1, catches: 0 }, Sneha: { runs: 44, wickets: 0, catches: 2 }, Meera: { runs: 31, wickets: 1, catches: 0 }, Amit: { runs: 7, wickets: 2, catches: 1 } }],
     ],
   },
   Badminton: {
@@ -80,10 +102,10 @@ const SQUADS: Record<Sport, Squad> = {
     ],
   },
   Volleyball: {
-    players: [["Indu", 19, 170, 56, "PPPP"], ["Jay", 20, 183, 72, "PAPP"]],
+    players: [["Indu", 19, 170, 56, "PPPP"], ["Jay", 20, 183, 72, "PAPP"], ["Ritu", 18, 171, 57, "PPPP"], ["Sameer", 21, 186, 76, "PPPP"]],
     matches: [
-      [2, "Pakur Spikers", { Indu: { points: 14, spikes: 9, blocks: 2, aces: 1 }, Jay: { points: 18, spikes: 12, blocks: 4, aces: 0 } }],
-      [3, "Sahibganj Net Club", { Indu: { points: 11, spikes: 6, blocks: 3, aces: 2 }, Jay: { points: 15, spikes: 10, blocks: 2, aces: 1 } }],
+      [2, "Pakur Spikers", { Indu: { points: 14, spikes: 9, blocks: 2, aces: 1 }, Jay: { points: 18, spikes: 12, blocks: 4, aces: 0 }, Ritu: { points: 9, spikes: 5, blocks: 1, aces: 3 }, Sameer: { points: 16, spikes: 11, blocks: 3, aces: 1 } }],
+      [3, "Sahibganj Net Club", { Indu: { points: 11, spikes: 6, blocks: 3, aces: 2 }, Jay: { points: 15, spikes: 10, blocks: 2, aces: 1 }, Ritu: { points: 13, spikes: 8, blocks: 2, aces: 1 }, Sameer: { points: 12, spikes: 7, blocks: 4, aces: 0 } }],
     ],
   },
   Kabaddi: {
@@ -96,8 +118,8 @@ const SQUADS: Record<Sport, Squad> = {
   Hockey: {
     players: [["Manoj", 20, 176, 65, "PPPP"], ["Nisha", 18, 161, 52, "PPPP"]],
     matches: [
-      [2, "Ranchi Sticks", { Manoj: { goals: 1, assists: 2 }, Nisha: { goals: 2, assists: 0 } }],
-      [3, "Bokaro Hawks", { Manoj: { goals: 0, assists: 1 }, Nisha: { goals: 1, assists: 1 } }],
+      [2, "Ranchi Sticks", { Manoj: { goals: 1, assists: 2, tackles: 4, saves: 0 }, Nisha: { goals: 2, assists: 0, tackles: 1, saves: 0 } }],
+      [3, "Bokaro Hawks", { Manoj: { goals: 0, assists: 1, tackles: 3, saves: 0 }, Nisha: { goals: 1, assists: 1, tackles: 0, saves: 0 } }],
     ],
   },
   "Table Tennis": {
@@ -130,7 +152,8 @@ export function seedDb(): MockDb {
     const squad = SQUADS[sport];
     const byName: Record<string, MockPlayer> = {};
     for (const [name, age, heightCm, weightKg] of squad.players) {
-      const p: MockPlayer = { id: `p${players.length + 1}`, academyId: A, name, age, sport, heightCm, weightKg, nationality: "India" };
+      const p: MockPlayer = { id: `p${players.length + 1}`, academyId: A, name, age, sport, ...positionOf(name), heightCm, weightKg, nationality: "India" };
+      if (name === "Dev") Object.assign(p, { secondSport: "Kabaddi", secondPosition: "Raider" }); // one player with two sports
       players.push(p);
       byName[name] = p;
       const username = name.toLowerCase();
@@ -164,9 +187,9 @@ export function seedDb(): MockDb {
   // Ranchi Hockey Academy: a coach and two players, nothing else yet
   users.push({ id: "u90", username: "ranchi", password: "ranchi123", role: "coach", academyId: "a2" });
   for (const [i, [name, age]] of ([["Sahil", 19], ["Tanvi", 20]] as [string, number][]).entries()) {
-    players.push({ id: `p9${i}`, academyId: "a2", name, age, sport: "Hockey", nationality: "India" });
+    players.push({ id: `p9${i}`, academyId: "a2", name, age, sport: "Hockey", ...positionOf(name), nationality: "India" });
     users.push({ id: `u9${i + 1}`, username: name.toLowerCase(), password: `${name.toLowerCase()}123`, role: "player", playerId: `p9${i}`, academyId: "a2" });
   }
 
-  return { academies, users, players, sessions, matches, seq: 100 };
+  return { academies, users, players, sessions, matches, squads: [], seq: 100 };
 }

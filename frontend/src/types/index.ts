@@ -41,6 +41,9 @@ export interface Player {
   name: string;
   age: number;
   sport: Sport;
+  position?: string; // one of POSITIONS[sport] in lib/sportStats.ts, set by the coach. Absent when not set
+  secondSport?: Sport; // optional, never the same as sport. Set by the coach
+  secondPosition?: string; // one of POSITIONS[secondSport]. Absent when not set
   photoUrl?: string; // https Cloudinary URL, or a data URL in mock mode. Absent when no photo
   heightCm?: number; // whole number, 50 to 250. Absent when not set
   weightKg?: number; // whole number, 10 to 250. Absent when not set
@@ -49,6 +52,9 @@ export interface Player {
 
 // Sent to PATCH /api/players/:id. Every field is optional. null clears the value.
 export interface PlayerProfileUpdate {
+  position?: string | null; // coach only
+  secondSport?: Sport | null; // coach only
+  secondPosition?: string | null; // coach only
   photoUrl?: string | null;
   heightCm?: number | null;
   weightKg?: number | null;
@@ -117,6 +123,79 @@ export interface Match {
   sport: Sport;
   opponent: string;
   scores: ScoreEntry[];
+}
+
+export type SquadStatus = "draft" | "locked";
+
+// A trial squad of up to five for one sport on one date. A scout only ever receives members who are Ready.
+export interface Squad {
+  id: string;
+  date: string; // YYYY-MM-DD
+  sport: Sport;
+  status: SquadStatus;
+  short: boolean; // fewer than 5 names
+  members: SquadMember[]; // best average first
+}
+
+// A stat that matters for a player's position. highlight marks the one to read first.
+export interface FocusStat {
+  key: string;
+  average: number | null; // per match. null = never recorded
+  highlight: boolean;
+}
+
+export interface SquadMember {
+  playerId: string;
+  playerName: string;
+  position?: string;
+  focus: FocusStat[]; // empty when no position is set
+  average: number | null; // average match score when the squad was last saved (frozen once locked). null = no score
+  ready: boolean; // Ready now
+}
+
+// A Ready player of the sport, with the average the ranking uses.
+export interface SquadCandidate {
+  playerId: string;
+  playerName: string;
+  position?: string;
+  focus: FocusStat[];
+  average: number | null;
+  attendancePct: number;
+  matchesPlayed: number;
+}
+
+// One squad as the coach sees it: also who could be brought in (empty once locked).
+export interface SquadDetail extends Squad {
+  available: SquadCandidate[];
+  elsewhere: SquadElsewhere[]; // empty once locked
+}
+
+// A Ready player of the sport who is already in another sport's squad on that date.
+export interface SquadElsewhere extends SquadCandidate {
+  squadSport: Sport;
+  squadStatus: SquadStatus;
+}
+
+// GET /api/squads/preview (coach): the ranking for a sport and date, nothing saved.
+export interface SquadPreview {
+  date: string;
+  sport: Sport;
+  short: boolean;
+  picks: SquadCandidate[]; // the top five Ready players
+  out: SquadCandidate[]; // Ready, but below the top five
+  elsewhere: SquadElsewhere[]; // Ready, but already in another squad that date
+  squadId?: string; // set when a squad for this sport and date already exists
+}
+
+// GET /api/squads/mine (player): their own result only.
+export interface SquadResult {
+  id: string;
+  date: string;
+  sport: Sport;
+  status: SquadStatus;
+  in: boolean;
+  average: number | null;
+  elsewhere?: Sport; // out, and in this sport's squad on the same date
 }
 
 export interface ApiError {

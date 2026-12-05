@@ -5,13 +5,14 @@ import { MagnifyingGlass, Plus, UserPlus, X } from "@phosphor-icons/react";
 import { useAuth } from "@/components/AuthProvider";
 import { PlayerAvatar } from "@/components/PlayerAvatar";
 import { useSportFilter } from "@/components/SportFilter";
-import { SportSelect } from "@/components/SportSelect";
+import { PositionField, SecondSportFields, SportSelect } from "@/components/SportSelect";
 import { Button, Card, EmptyState, ErrorNote, Field, LinkButton, ListSkeleton, Notice, SportTag, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
+import { positionIn, sportsOf } from "@/lib/sportStats";
 import { useLoad } from "@/lib/useLoad";
 import type { Sport } from "@/types";
 
-const blank = { name: "", age: "", sport: "Football" as Sport, username: "", password: "" };
+const blank = { name: "", age: "", sport: "Football" as Sport, position: "", secondSport: "" as Sport | "", secondPosition: "", username: "", password: "" };
 
 /** Coach only. Find a player to edit, or add a new one. The add form stays closed until it is asked for. */
 export function PlayerManager() {
@@ -28,7 +29,7 @@ export function PlayerManager() {
 
   // The add form starts on the sport chosen in the top bar.
   useEffect(() => {
-    if (sport) setForm((f) => ({ ...f, sport }));
+    if (sport) setForm((f) => (f.sport === sport ? f : { ...f, sport, position: "", secondSport: "", secondPosition: "" }));
   }, [sport]);
 
   const set = <K extends keyof typeof blank>(k: K, v: (typeof blank)[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -51,7 +52,7 @@ export function PlayerManager() {
 
     setBusy(true);
     try {
-      await api.players.create({ name, age, sport: form.sport, username, password: form.password });
+      await api.players.create({ name, age, sport: form.sport, position: form.position || undefined, secondSport: form.secondSport || undefined, secondPosition: form.secondPosition || undefined, username, password: form.password });
       setAdded(`${name} was added. They can sign in as ${username}.`);
       setForm({ ...blank, sport: form.sport });
       reload();
@@ -95,8 +96,15 @@ export function PlayerManager() {
               <input className={inputClass} inputMode="numeric" value={form.age} onChange={(e) => set("age", e.target.value.replace(/\D/g, "").slice(0, 3))} autoComplete="off" />
             </Field>
             <Field label="Sport">
-              <SportSelect value={form.sport} onChange={(v) => set("sport", v)} />
+              <SportSelect value={form.sport} onChange={(v) => setForm((f) => ({ ...f, sport: v, position: "", ...(f.secondSport === v ? { secondSport: "" as const, secondPosition: "" } : {}) }))} />
             </Field>
+            <PositionField sport={form.sport} value={form.position} onChange={(v) => set("position", v)} />
+            <SecondSportFields
+              main={form.sport}
+              sport={form.secondSport}
+              position={form.secondPosition}
+              onChange={(secondSport, secondPosition) => setForm((f) => ({ ...f, secondSport, secondPosition }))}
+            />
             <Field label="Login username" hint="Letters, numbers, dot, dash or underscore">
               <input className={inputClass} value={form.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} />
             </Field>
@@ -136,8 +144,13 @@ export function PlayerManager() {
                   <PlayerAvatar player={p} />
                   <div className="min-w-0">
                     <p className="body-4 truncate text-ink">{p.name}</p>
-                    <p className="flex items-center gap-2 caption-5 text-muted">
-                      <SportTag sport={p.sport} />
+                    <p className="flex flex-wrap items-center gap-x-2 caption-5 text-muted">
+                      {sportsOf(p).map((s) => (
+                        <span key={s} className="flex items-center gap-1">
+                          <SportTag sport={s} />
+                          {positionIn(p, s)}
+                        </span>
+                      ))}
                       <span>Age {p.age}{p.photoUrl ? "" : ", no photo yet"}</span>
                     </p>
                   </div>

@@ -3,7 +3,7 @@
 import { RadarChart } from "@/components/RadarChart";
 import { radarAxes, rating, streaks, type Axis } from "@/lib/rating";
 import { MatchStatsChart } from "@/components/MatchStatsChart";
-import { SPORT_STATS, statText, totalStats } from "@/lib/sportStats";
+import { SPORT_STATS, plays, positionIn, sportsOf, statText, totalStats } from "@/lib/sportStats";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle, Circle, PencilSimple } from "@phosphor-icons/react";
@@ -15,11 +15,11 @@ import { Button, Card, EmptyState, ErrorNote, ListSkeleton, MarkBadge, ReadyBadg
 import { api } from "@/lib/api";
 import { canEditProfile, formatDate, pctLabel, readyGaps } from "@/lib/format";
 import { useLoad } from "@/lib/useLoad";
-import type { PlayerHistory, PlayerStats } from "@/types";
+import type { PlayerHistory, PlayerStats, Sport } from "@/types";
 
 function Panel({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
   return (
-    <Card className={`p-4 sm:p-6 ${className ?? ""}`}>
+    <Card className={`min-w-0 p-4 sm:p-6 ${className ?? ""}`}>
       <h2 className="title-3 mb-4 text-ink">{title}</h2>
       {children}
     </Card>
@@ -29,10 +29,13 @@ function Panel({ title, className, children }: { title: string; className?: stri
 /** A player's full profile page. Everything shown comes from the API; nothing is estimated or invented. */
 export function PlayerProfile({ playerId, back }: { playerId: string; back?: { href: string; label: string } }) {
   const { user } = useAuth();
+  const [picked, setPicked] = useState<Sport | null>(null); // which of two sports the match numbers are for
   const { data, setData, error, loading, reload } = useLoad(async () => {
-    const [{ player }, { history }] = await Promise.all([api.players.get(playerId), api.players.history(playerId)]);
-    return { player, history };
-  }, [playerId]);
+    const { player } = await api.players.get(playerId);
+    const sport = picked && plays(player, picked) ? picked : player.sport;
+    const { history } = await api.players.history(playerId, sport);
+    return { player, history, sport };
+  }, [playerId, picked]);
   const [editing, setEditing] = useState(false);
   // /coach/players/<id>?edit=1 (from Profile management) opens the editor right away.
   useEffect(() => setEditing(new URLSearchParams(window.location.search).get("edit") === "1"), [playerId]);
@@ -50,11 +53,16 @@ export function PlayerProfile({ playerId, back }: { playerId: string; back?: { h
   if (loading) return <>{backLink}<ListSkeleton rows={4} /></>;
   if (error || !data) return <>{backLink}<ErrorNote onRetry={reload}>{error ?? "Player not found."}</ErrorNote></>;
 
-  const { player, history } = data;
+  const { player, history, sport } = data;
+  // The player as seen in the chosen sport. Attendance and Ready always cover everything.
+  const view: PlayerStats = { ...player, sport, position: positionIn(player, sport) };
   const canEdit = canEditProfile(user, player.id);
-  const axes = radarAxes(player, history);
+  const axes = radarAxes(view, history);
   const run = streaks(history.sessions);
-  const onUpdated = (p: PlayerStats) => setData({ player: p, history });
+  const onUpdated = (p: PlayerStats) => {
+    if (plays(p, sport)) setData({ player: p, history, sport });
+    else reload(); // the sport on screen was just removed
+  };
 
   return (
     <>
@@ -64,13 +72,24 @@ export function PlayerProfile({ playerId, back }: { playerId: string; back?: { h
 
         {editing && canEdit && <ProfileEditor player={player} onUpdated={onUpdated} onDone={() => setEditing(false)} />}
 
-        <StatsStrip player={player} history={history} axes={axes} />
+        {sportsOf(player).length > 1 && (
+          <div role="group" aria-label="Show match numbers for" className="flex flex-wrap items-center gap-2">
+            <span className="caption-1 text-ink-2">Match numbers for</span>
+            {sportsOf(player).map((s) => (
+              <Button key={s} size="sm" variant={s === sport ? "primary" : "secondary"} aria-pressed={s === sport} onClick={() => setPicked(s)}>
+                {s}
+              </Button>
+            ))}
+          </div>
+        )}
+
+        <StatsStrip player={view} history={history} axes={axes} />
 
         <div className="grid gap-4 lg:grid-cols-3">
           <Panel title="Performance">
             <RadarChart axes={axes} />
             <p className="caption-5 mt-2 text-center text-muted">
-              Rating is the average of these axes. Each axis is 0 to 100, measured against the academy&apos;s best in {player.sport}.
+              Rating is the average of these axes. Each axis is 0 to 100, measured against the academy&apos;s best in {sport}.
             </p>
           </Panel>
           <Panel title="Attendance">
@@ -84,10 +103,10 @@ export function PlayerProfile({ playerId, back }: { playerId: string; back?: { h
               ]}
             />
           </Panel>
-          <Panel title={player.sport}>
+          <Panel title={sport}>
             <DetailList
               rows={[
-                ...totalStats(player.sport, history.matches.map((m) => m.stats)).flatMap(({ field, average }) => {
+                ...totalStats(sport, history.matches.map((m) => m.stats)).flatMap(({ field, average }) => {
                   const best = Math.max(0, ...history.matches.map((m) => m.stats[field.key] ?? 0));
                   return [
                     [`${field.label}, per match`, String(average)],
@@ -110,7 +129,7 @@ export function PlayerProfile({ playerId, back }: { playerId: string; back?: { h
 
         {history.matches.length > 0 && (
           <Panel title="Match by match">
-            <MatchStatsChart sport={player.sport} matches={history.matches} />
+            <MatchStatsChart sport={sport} matches={history.matches} />
           </Panel>
         )}
 
@@ -127,7 +146,7 @@ export function PlayerProfile({ playerId, back }: { playerId: string; back?: { h
                       <p className="caption-5 text-muted">{formatDate(m.date)}</p>
                     </div>
                     <p className="body-5 text-ink sm:shrink-0 sm:text-right">
-                      {SPORT_STATS[player.sport].map((f) => statText(f, m.stats[f.key] ?? 0)).join(", ")}
+                      {SPORT_STATS[sport].map((f) => statText(f, m.stats[f.key] ?? 0)).join(", ")}
                     </p>
                   </li>
                 ))}
@@ -182,7 +201,12 @@ function ProfileHeader({
         <div className="min-w-0">
           <h1 className="heading-5 sm:heading-4 break-words text-on-dark">{player.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 body-5 text-on-dark/80">
-            <SportTag sport={player.sport} onDark />
+            {sportsOf(player).map((s) => (
+              <span key={s} className="flex items-center gap-2">
+                <SportTag sport={s} onDark />
+                {positionIn(player, s)}
+              </span>
+            ))}
             {player.nationality && <span>{player.nationality}</span>}
             <ReadyBadge ready={player.ready} />
           </p>
@@ -215,7 +239,7 @@ function ProfileHeader({
 function StatsStrip({ player, history, axes }: { player: PlayerStats; history: PlayerHistory; axes: Axis[] }) {
   const tiles: [string, string][] = [
     ["Rating", String(rating(axes))],
-    ["Matches played", String(player.matchesPlayed)],
+    [player.secondSport ? `${player.sport} matches` : "Matches played", String(history.matches.length)],
     ["Attendance", pctLabel(player.attendancePct)],
     ...totalStats(player.sport, history.matches.map((m) => m.stats)).map(({ field, total }): [string, string] => [field.label, String(total)]),
   ];

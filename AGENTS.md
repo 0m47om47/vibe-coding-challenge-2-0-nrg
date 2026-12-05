@@ -12,10 +12,48 @@ A web desk for sports academies. Each academy signs up on its own and only ever 
 - The coach runs practice sessions and marks who came.
 - The coach records matches and each player's score.
 - The app works out who is **Ready** (for a trial), and shows it to a scout.
+- **Phase 2:** the coach picks a **trial squad** of 5 for one sport on one date, from Ready players.
 
 Three kinds of login: **coach**, **player**, **scout**.
 
 Out of scope, do not build: payments, video, mobile app, chat, WhatsApp, maps.
+
+---
+
+## Requirement status 
+
+**All requirements, Phase 1 and Phase 2, are met.** Checked on this branch against a local database: 44 backend tests pass, a two sport browser flow passes, the trial squad browser flow passes on the real backend, and 66 browser checks of the earlier features pass with no page, console or server errors.
+
+| Phase 2 requirement | Status | How it is shown (§9) |
+|---|---|---|
+| Coach picks a trial squad of 5 for one sport on one date, from Ready players of that sport only | Met | Check 1 |
+| Ready is unchanged (at least 75% attendance and at least 2 matches). A score never changes Ready | Met | §3, unit and API tests |
+| Ordered by average match score, no score last, top 5 make the squad | Met | Check 1 |
+| Fewer than 5 Ready players gives a short squad, and the desk says so | Met | Check 2 |
+| One squad per player per date | Met | Check 3 |
+| The coach can change a name until the squad is locked, and after lock it stays | Met | Check 4 |
+| The scout sees the squad and each average, and no player who is not Ready | Met | §3 Who sees what, browser flow |
+| A player sees only their own result (in or out, own average) | Met | Browser flow |
+| Phase 1 still holds: a closed session stays locked, an absent player is refused on a match | Met | Check 5 |
+
+| Phase 1 requirement | Status |
+|---|---|
+| Players, practice sessions, present or absent marks, closing locks the session | Met |
+| Matches list only players who were present that day (422 otherwise) | Met |
+| Ready board from attendance and matches, 75% exactly counts | Met |
+| Coach, scout and player see only what their role allows, enforced in the backend | Met |
+
+### Added beyond the brief
+- **Choosing the squad:** the top 5 are suggested and the coach can take players in or out before creating it, then swap, remove or add until lock (§3 Trial squads).
+- **Positions:** per-sport player positions, with squad screens showing the stats that matter for each position and an all-rounder's strongest one highlighted. Football and Hockey gained `tackles` and `saves` (§3 Positions).
+- **Sport colours:** one bright colour per sport on a colour coded sport bar (F15, F16).
+- **Second sport:** a player can play two sports, and a squad in one shows them as already taken in the other for that date (§3 Players, Trial squads).
+- **Phone layout:** compact squad rows and a one-row swipeable sport bar (F28).
+
+### Before the live site shows this
+- Vercel deploys from `main` (§10). On the date above these changes are on `vc2p2` and not yet merged, so the checks above are for this branch, not the live site.
+- Run `npm run seed:missing` against the live database so existing seeded players get positions, tackles and saves, and Dev gets Kabaddi as a second sport. It only fills what is missing.
+- Photo upload was not part of the browser checks, because it sends files to Cloudinary.
 
 ---
 
@@ -102,7 +140,10 @@ These are the rules the code must follow. Marked **[decision]** where we chose a
 ### Players
 - Fields: name, age, sport. One academy, so no academy field.
 - Only the coach adds players. Adding a player also creates that player's login (username + password).
-- Each player has exactly one sport.
+- Each player has a main sport and **may have a second one** (different from the main one, run by the academy), set by the coach when adding the player or editing the profile; a player changing it gets 403.
+- **[decision]** With two sports a player is on the session rosters, match sheets, sport filter and squad rankings of both. **Attendance and Ready are one per player**, counted over both sports together. Match numbers, match score and position are per sport.
+- **[decision]** The second sport cannot be removed or changed while the player is in a draft squad of it (409). A locked squad keeps the name. Removing a sport stops its sessions and matches counting; the records stay. A player added to a sport does not join sessions already opened.
+- An academy cannot drop a sport that is anyone's main or second sport.
 - **Profile (all optional):** photo, height in cm, weight in kg, nationality. **[decision]** A player edits their own profile and photo. The coach edits anyone's. A scout cannot edit.
 - **Photos live in Cloudinary** (free account). The browser uploads straight to Cloudinary using a signature from our backend, then tells the backend the resulting URL. Photos never pass through Vercel, and the backend accepts only URLs from our own Cloudinary account and that player's own folder path.
 
@@ -120,12 +161,12 @@ Lifecycle: **Open → Mark → Close**.
 
 | Sport | Stats recorded per player per match (`key`) |
 |---|---|
-| Football | `goals`, `assists` |
+| Football | `goals`, `assists`, `tackles`, `saves` |
 | Cricket | `runs`, `wickets`, `catches` |
 | Badminton | `gamesWon`, `pointsWon` |
 | Volleyball | `points`, `spikes`, `blocks`, `aces` |
 | Kabaddi | `raidPoints`, `tacklePoints` |
-| Hockey | `goals`, `assists` |
+| Hockey | `goals`, `assists`, `tackles`, `saves` |
 | Table Tennis | `gamesWon`, `pointsWon` |
 
 The table lives in `backend/src/constants.js` (`SPORT_STATS`) and `frontend/src/lib/sportStats.ts`. Change both together.
@@ -141,6 +182,45 @@ The table lives in `backend/src/constants.js` (`SPORT_STATS`) and `frontend/src/
   - Compare with integers to avoid float bugs: `held > 0 && present * 4 >= held * 3`.
   - Exactly 75% counts as Ready.
 
+### Trial squads (Phase 2)
+Phase 1 rules above are unchanged. Squads only **read** Ready; a score never makes anyone Ready.
+- A squad is **5 players of one sport for one date**, picked from Ready players of that sport only.
+- **Order:** average match score in that sport, highest first; no score comes last. **[decision]** Ties: better attendance, then name. The top 5 are in, the rest are out.
+- **[decision]** Match score = these stats added up, averaged over the player's matches that recorded them (kept to 2 decimals). Table in `backend/src/constants.js` (`SCORE_STATS`) and `frontend/src/lib/sportStats.ts`; change both together.
+
+| Sport | Match score |
+|---|---|
+| Football, Hockey | `goals` |
+| Cricket | `runs` |
+| Volleyball | `points` |
+| Badminton, Table Tennis | `pointsWon` |
+| Kabaddi | `raidPoints` + `tacklePoints` |
+
+- Fewer than 5 Ready: the squad is those players and is marked **short**. No Ready player at all: no squad (422).
+- **[decision]** The top 5 are the suggestion. Before creating the squad the coach may take any Ready player in or out (1 to 5 names); fewer than 5 is marked short.
+- One squad per sport per date. **One squad per player per date**: bringing a player into a second squad on a date is refused (409), whether the first squad is a draft or locked. That check runs before the sport and Ready checks, so the refusal says why. A unique index backs it.
+- A player with two sports who is in one sport's squad is not in the other sport's ranking for that date. The coach's ranking and draft squad list them as **"Already in the X squad this date"** with no button, and the player's own card says which squad they are in.
+- A new squad is a **draft**: the coach can swap, remove or add a name (Ready players of the sport only), or discard it. **Locked**: nothing changes and it cannot be discarded (409).
+- **[decision]** Averages are saved on the squad when it is picked or changed, and frozen at lock.
+- **[decision]** Locking is refused (409) while a member is no longer Ready. A locked squad keeps its names even if someone later drops below Ready, but the scout no longer receives that player (and sees the squad as short).
+- **[decision]** Scouts and players see drafts as well as locked squads, labelled.
+
+### Positions
+Optional, one per sport the player has (`position`, `secondPosition`), set by the **coach** (when adding a player or editing the profile; a player changing it gets 403). Table in `backend/src/constants.js` (`POSITIONS`) and `frontend/src/lib/sportStats.ts`; change both together.
+
+| Sport | Position → stat shown |
+|---|---|
+| Cricket | Batsman → runs, Bowler → wickets, Wicketkeeper → catches, All-rounder → runs and wickets |
+| Football, Hockey | Forward → goals, Midfielder → assists, Defender → tackles, Goalkeeper → saves |
+| Volleyball | Attacker → spikes, Blocker → blocks, Server → aces, All-rounder → points, spikes, blocks, aces |
+| Kabaddi | Raider → raid points, Defender → tackle points, All-rounder → both |
+| Badminton, Table Tennis | no positions |
+
+- On squad screens (coach and scout) each player shows the stats of their position as per-match averages. A specialist's one stat is highlighted. **[decision]** An all-rounder shows all of theirs with only the strongest highlighted, strength being their average divided by the best average anyone of that sport has in that stat.
+- **[decision]** Positions never change the order or who is Ready: squads are still ranked by match score.
+- **[decision]** Coach squad screens show only the position's stats for a player with a position (a bowler's runs are not shown); the match score is written out only when no position is set. The scout still sees every member's average match score, as Phase 2 requires. Attendance sits on the right of each ranking row (on phones at the end of the stats line, as "att."). Position tags leave out "a match": the line above the list says the numbers are per match. While choosing, the Take in / Take out button shows who is in (no In/Out badge), players left out have a tinted row, and Reset shows only after a change. On phones the sport bar is one swipeable row.
+- A match recorded before a stat existed does not count towards that stat's average on squad screens. These position stats are saved with the squad and frozen at lock.
+
 ### Academies, accounts and scout access
 - **[decision]** Many academies share one app. Every user, player, session and match belongs to exactly one academy (`academyId`), and every query is scoped to the signed-in user's academy. Another academy's records answer 404, as if they did not exist.
 - **[decision]** Anyone can register a new academy from the sign-in page (`/register-academy`): academy name (unique, ignoring case and spaces), town (optional), the sports it runs (at least one), and the first coach's username and password. The academy is live at once and that coach is signed in.
@@ -155,9 +235,9 @@ The table lives in `backend/src/constants.js` (`SPORT_STATS`) and `frontend/src/
 ### Who sees what (enforced in the backend, not just hidden in the UI)
 | Role | Can see | Can do |
 |---|---|---|
-| coach | everything | add players, edit any player's profile and photo, open/mark/close sessions, record matches |
-| scout | **only Ready players** (with their stats and photos) | nothing else, read-only |
-| player | **only their own row** | edit their own profile and photo, nothing else |
+| coach | everything | add players, edit any player's profile and photo, open/mark/close sessions, record matches, pick, change and lock trial squads |
+| scout | **only Ready players** (with their stats and photos), and trial squads with each Ready member's average | nothing else, read-only |
+| player | **only their own row**, and for each squad of their sport: in or out, and their own average | edit their own profile and photo, nothing else |
 
 Calling an API you are not allowed to use returns 401 (not logged in) or 403 (wrong role). A scout asking for a non-Ready player, or a player asking for someone else (including trying to edit them), gets 404.
 
@@ -220,6 +300,9 @@ interface Player {
   name: string;
   age: number;
   sport: Sport;
+  position?: string;          // one of the sport's positions (§3). Absent when not set
+  secondSport?: Sport;        // optional, never the same as sport
+  secondPosition?: string;    // one of secondSport's positions
   photoUrl?: string;          // https Cloudinary URL. Absent when no photo
   heightCm?: number;          // whole number, 50 to 250. Absent when not set
   weightKg?: number;          // whole number, 10 to 250. Absent when not set
@@ -228,6 +311,9 @@ interface Player {
 
 // Sent to PATCH /api/players/:id. Every field optional. null clears the value.
 interface PlayerProfileUpdate {
+  position?: string | null;   // coach only
+  secondSport?: Sport | null; // coach only
+  secondPosition?: string | null; // coach only
   photoUrl?: string | null;
   heightCm?: number | null;
   weightKg?: number | null;
@@ -289,6 +375,28 @@ interface Match {
   scores: ScoreEntry[];
 }
 
+// Trial squads (Phase 2)
+interface Squad {
+  id: string;
+  date: string;               // YYYY-MM-DD
+  sport: Sport;
+  status: "draft" | "locked";
+  short: boolean;             // fewer than 5 members shown
+  members: { playerId: string; playerName: string; position?: string; focus: FocusStat[]; average: number | null; ready: boolean }[]; // best average first. null = no score. A scout only gets ready ones
+}
+
+interface FocusStat { key: string; average: number | null; highlight: boolean }  // a position stat. Empty list when no position
+
+interface SquadCandidate { playerId: string; playerName: string; position?: string; focus: FocusStat[]; average: number | null; attendancePct: number; matchesPlayed: number }
+
+interface SquadDetail extends Squad { available: SquadCandidate[]; elsewhere: SquadElsewhere[] }   // coach: Ready players who could be brought in, and those already in another squad that date. Both empty once locked
+
+interface SquadElsewhere extends SquadCandidate { squadSport: Sport; squadStatus: "draft" | "locked" }
+
+interface SquadPreview { date: string; sport: Sport; short: boolean; picks: SquadCandidate[]; out: SquadCandidate[]; elsewhere: SquadElsewhere[]; squadId?: string }
+
+interface SquadResult { id: string; date: string; sport: Sport; status: "draft" | "locked"; in: boolean; average: number | null; elsewhere?: Sport }  // a player's own result. elsewhere: out here, in that sport's squad the same date
+
 interface ApiError {
   error: string;              // human-readable message, the frontend shows it as-is
   details?: unknown;          // e.g. { refused: [{ playerId, playerName, reason }] }
@@ -315,8 +423,8 @@ All under `/api`. JSON in, JSON out. Errors always use the `ApiError` shape. Aut
 |---|---|---|---|---|
 | GET | `/api/players` | coach, scout, player | – | 200 `{ players: PlayerStats[] }`. **Coach: all. Scout: only ready. Player: array with only themselves.** Optional `?sport=` |
 | GET | `/api/players/:id` | coach, scout, player | – | 200 `{ player: PlayerStats }`. Scout/player rules above → 404 |
-| POST | `/api/players` | coach | `{ name, age, sport, username, password }` | 201 `{ player: Player }`. 409 if username taken, 400 on bad input |
-| GET | `/api/players/:id/history` | coach, scout, player | – | 200 `{ history: PlayerHistory }`. Same rules as `GET /api/players/:id` (scout: Ready only, player: own only, else 404) |
+| POST | `/api/players` | coach | `{ name, age, sport, position?, secondSport?, secondPosition?, username, password }` | 201 `{ player: Player }`. 409 if username taken, 400 on bad input |
+| GET | `/api/players/:id/history` | coach, scout, player | – | 200 `{ history: PlayerHistory }`. Optional `?sport=` (one of the player's sports, default the main one, else 400) picks whose matches and academy best are returned; sessions cover both. Same rules as `GET /api/players/:id` (scout: Ready only, player: own only, else 404) |
 | PATCH | `/api/players/:id` | coach (any), player (own only) | `PlayerProfileUpdate` | 200 `{ player: PlayerStats }`. 400 on bad input or a `photoUrl` that is not this player's Cloudinary URL. 403 scout. 404 player editing someone else |
 | POST | `/api/players/:id/photo-signature` | coach (any), player (own only) | – | 200 `{ ticket: PhotoUploadTicket }`. 503 if Cloudinary is not configured. 403 scout. 404 player asking for someone else |
 
@@ -335,6 +443,18 @@ All under `/api`. JSON in, JSON out. Errors always use the `ApiError` shape. Aut
 | GET | `/api/matches` | coach | – | 200 `{ matches: Match[] }`, newest first |
 | GET | `/api/matches/eligible?date=&sport=` | coach | – | 200 `{ players: Player[] }`: who was present that day, to build the sheet |
 | POST | `/api/matches` | coach | `{ date, sport, opponent, scores: [{ playerId, stats: { [key]: number } }] }` | 201 `{ match }`. **422** `{ error, details: { refused: [...] } }` if any player was not present that day. Nothing is saved if anyone is refused |
+
+### Trial squads
+| Method | Path | Who | Body | Success |
+|---|---|---|---|---|
+| GET | `/api/squads` | coach, scout | – | 200 `{ squads: Squad[] }`, newest date first. Optional `?sport=&date=`. Scout: non-Ready members are left out |
+| GET | `/api/squads/preview?sport=&date=` | coach | – | 200 `{ preview: SquadPreview }`: the ranking, nothing saved |
+| GET | `/api/squads/mine` | player | – | 200 `{ results: SquadResult[] }`: own result only, no other names |
+| GET | `/api/squads/:id` | coach | – | 200 `{ squad: SquadDetail }` |
+| POST | `/api/squads` | coach | `{ date, sport, playerIds? }` | 201 `{ squad: SquadDetail }` with those players, or the top 5 Ready when `playerIds` is left out. 409 if that sport already has a squad that date or a player is in another squad that date, 400 if the list is empty, over 5, repeated, or names someone of another sport or not Ready, 422 if nobody is Ready |
+| PATCH | `/api/squads/:id` | coach | `{ out?, in? }` (player ids): both swaps, `in` fills a free place, `out` removes | 200 `{ squad }`. **409 if locked**, 409 if `in` is already in a squad that date, 400 if `in` is another sport or not Ready, or the change would leave 0 or 6 |
+| POST | `/api/squads/:id/lock` | coach | – | 200 `{ squad }`. 409 if already locked or a member is no longer Ready |
+| DELETE | `/api/squads/:id` | coach | – | 200 `{ ok: true }`, drafts only. 409 if locked |
 
 ### Health
 | Method | Path | Who | Body | Success |
@@ -360,14 +480,15 @@ backend/
     server.js             local only: connects DB and app.listen(PORT)
     constants.js          SPORTS, SPORT_STATS, ROLES, MARKS
     db.js                 cached Mongoose connection (serverless-safe)
-    models/               User.js, Player.js, Session.js, Match.js
+    models/               Academy.js, User.js, Player.js, Session.js, Match.js, Squad.js
     middleware/auth.js    requireAuth, requireRole(...roles)
     services/stats.js     attendance + Ready calculation (one place only)
     services/matchRules.js  who may go on a match sheet (pure function, unit-tested)
-    routes/               auth.js, players.js, sessions.js, matches.js
+    services/squad.js     trial squad ranking (pure function, unit-tested)
+    routes/               auth.js, academies.js, players.js, sessions.js, matches.js, squads.js, users.js
     utils/                httpError.js, validate.js, toJSON helpers (id instead of _id)
   scripts/seed.js
-  test/stats.test.js      node:test, covers the 75% boundary and match rule
+  test/                   node:test. squads.api.test.js runs the Phase 2 checks through the routes on an in-memory MongoDB
 ```
 
 ### `frontend/` : Next.js + TypeScript + Tailwind
@@ -407,6 +528,9 @@ frontend/
 - [x] B13. Seven sports with per-sport stat lines on matches (`stats`), `SPORT_STATS`, 16-player seed.
 - [x] B14. Scout access: `email` and `status` on `User`, `POST /api/auth/register-scout`, login by email with the pending 403, `/api/users/scouts` routes, scouts re-checked against the database on every request. Seed adds a pending scout `new.scout@example.com` / `scout123`.
 - [x] B15. Academies: `Academy` model, `academyId` on users, players, sessions and matches (session uniqueness is per academy), every route scoped to the signed-in academy, `register-academy`, `/api/academies`, `/api/academy`, coach accounts, scout sign-up per academy, account and academy re-read on every request. Seed adds Ranchi Hockey Academy; `npm run migrate:academies` links data from before academies to Dumka Sports Academy without deleting anything.
+- [x] B16. Trial squads (Phase 2): `Squad` model, `SCORE_STATS`, `services/squad.js`, `/api/squads` routes, unit and API tests (dev dependency `mongodb-memory-server-core`, which downloads a MongoDB binary on first test run, not on install). Seed adds Rohan, Sneha, Meera, Amit (cricket) and Ritu, Sameer (volleyball).
+- [x] B18. Second sport (`secondSport`, `secondPosition`, `utils/sports.js`) across players, sessions, matches, stats and squads; `elsewhere` lists on squads; history by sport. `seed:missing` gives Dev Kabaddi as a second sport.
+- [x] B17. Player positions (`Player.position`, `POSITIONS`), `tackles` and `saves` for Football and Hockey, position stats on squads. `seed:missing` fills in seeded positions, tackles and saves where missing.
 - [x] B10. Deploy `backend/` to Vercel, set env vars, run seed against Atlas.
 
 ## 8. Frontend task list 
@@ -433,8 +557,8 @@ Independent from day one: work with `NEXT_PUBLIC_USE_MOCKS=true` until the backe
 - [x] F12. Seven sports. Per-sport stat fields on the match form (blank = 0), the stats on matches list and profile ("{Sport} stats" totals and per-match average), 16-player mock data matching §9.
 - [x] F13. "Match by match" charts on every profile: one small bar chart per stat of the sport, one bar per match (last 8), own scale from 0, value labels, hover and keyboard tooltip. The Recent matches list is the table view.
 - [x] F14. Profile restyled after a game-stats screen: Rating + headline strip, radar ("Performance"), Attendance and per-sport detail lists. Radar axes are Attendance, Matches and each sport stat (0 to 100 against the academy best); Rating is their plain average. Real data only, no letter grade. Backend: `history.peers` (anonymous academy maxima, `services/peers.js`).
-- [x] F15. Theme: the Onthi DESIGN.md palette after an unslop pass. Light #F7F7FD canvas with white cards (#E2E8F0 hairline, 16px cards, 12px controls, 6px tags, no shadows or gradients), indigo #6366F1 as the single accent (every action button, bars, present marks, selection; #4F46E5 for text and lines on white), lime #58CC02 only for Ready tags, orange #C2410C with a peach fill for alerts, absent marks and the 75% line, link purple #6D28D9, lilac #EDE9FE hover. Be Vietnam Pro at weight 600 for headings, titles and buttons, tabular figures. Signature detail: a small sport-coloured dot beside the sport name (`SportTag` in `components/ui.tsx`: Football lime, Cricket sky, Badminton purple, Volleyball peach, Kabaddi indigo, Hockey yellow, Table Tennis lilac). About 30% dark using the Onthi dark theme: sidebar #0C0C13, banner, stats strip and KPI tiles #1B1B21, indigo #7678F3 numbers; the current nav item is a surface step, not a solid block. Stat text is singular or plural (`statText` in `lib/sportStats.ts`: "1 goal", "2 goals"). Tokens in `app/globals.css`. Components use semantic names (`text-ink`, `bg-dark`, `text-on-dark`, `bg-primary`, `text-accent-ink`, `bg-go`), so do not write hex or Tailwind palette classes.
-- [x] F16. Sport bar (`SportBar` in `components/SportFilter.tsx`, remembered in the browser): a row of buttons, All sports plus each sport the academy runs (with its colour dot), shown above the lists it filters: Ready board, Players, Sessions, Matches, Profiles and the scout page. It replaces the old dropdown in the top bar, is a keyboard radio group, and is hidden on single records, settings and for players. The add-player, open-session and record-match forms start on the chosen sport. Player search still searches everyone.
+- [x] F15. Theme: the Onthi DESIGN.md palette after an unslop pass. Light #F7F7FD canvas with white cards (#E2E8F0 hairline, 16px cards, 12px controls, 6px tags, no shadows or gradients), indigo #6366F1 as the accent (every action button, bars, present marks, selection; #4F46E5 for text and lines on white), lime #58CC02 only for Ready tags, orange #C2410C with a peach fill for alerts, absent marks and the 75% line, link purple #6D28D9, lilac #EDE9FE hover. Be Vietnam Pro at weight 600 for headings, titles and buttons, tabular figures. Signature detail: one bright colour per sport (Football green #22C55E, Cricket blue #2563EB, Badminton purple #9333EA, Volleyball yellow #FACC15, Kabaddi red #DC2626, Hockey orange #F97316, Table Tennis pink #DB2777), used for the dot beside the sport name (`SportTag` and `SPORT_DOT` in `components/ui.tsx`) and for the sport bar. Colour marks the sport and nothing else. About 30% dark using the Onthi dark theme: sidebar #0C0C13, banner, stats strip and KPI tiles #1B1B21, indigo #7678F3 numbers; the current nav item is a surface step, not a solid block. Stat text is singular or plural (`statText` in `lib/sportStats.ts`: "1 goal", "2 goals"). Tokens in `app/globals.css`. Components use semantic names (`text-ink`, `bg-dark`, `text-on-dark`, `bg-primary`, `text-accent-ink`, `bg-go`), so do not write hex or Tailwind palette classes.
+- [x] F16. Sport bar (`SportBar` in `components/SportFilter.tsx`, remembered in the browser): a row of buttons, All sports plus each sport the academy runs, colour coded (a light tint of the sport colour with its dot, solid when chosen; dark text on green, yellow and orange, white on the rest; All sports stays indigo; `SPORT_TAB`), shown above the lists it filters: Ready board, Players, Sessions, Matches, Profiles and the scout page. It replaces the old dropdown in the top bar, is a keyboard radio group, and is hidden on single records, settings and for players. The add-player, open-session and record-match forms start on the chosen sport. Player search still searches everyone.
 - [x] F18. Scout access. Public `/register` (email, password, confirm; says the coach must approve). Login box is "Username or email" with a link to `/register`. Coach: Profiles is now the last sidebar item and holds a "Scout access" section (create a scout, approve or reject pending requests, remove an active scout with a confirm step) above the add-player form. Mocks follow the same rules (demo storage key `academy-mock-db-v3`).
 - [x] F19. Ready board: 3 KPI tiles, then the players. The attendance-by-session-day chart and the Needs attention panel were removed. Wherever there is a Table / Photo cards choice (`PlayersView`: Ready board, Players, scout page) the table is the default.
 - [x] F22. Sign-in screen in two halves: a dark Academy Desk panel (headline, one line on what it does, three features) on the left, the card on the right with **Sign in** and **Sign up** tabs on top (`components/AuthShell.tsx`, `components/AuthTabs.tsx`). `/login` opens Sign in, `/register-academy` opens Sign up, and switching tabs changes the address. Password fields have a show/hide button. The scout sign-up page (`/register`) uses the same frame. On phones the panel shrinks to the product name above the card. No remember-me or forgot-password, since the app has no password recovery.
@@ -444,6 +568,10 @@ Independent from day one: work with `NEXT_PUBLIC_USE_MOCKS=true` until the backe
 - [x] F21. Academies: `/register-academy` (name, town, sports, coach login), "Register your academy" on the sign-in page, academy picker on scout sign-up, the academy's name in the sidebar, Academy settings for coaches (`/coach/academy`), a Coaches choice in Profiles (`components/CoachManager.tsx`), and every sport menu shows only the academy's sports. Mocks follow the same rules (demo storage key `academy-mock-db-v5`).
 - [x] F20. Profile management made compact: a Players / Scouts choice first (Scouts shows how many requests are waiting), then only that group's options (`components/PlayerManager.tsx`, `components/ScoutAccess.tsx`). Both "add" forms stay closed until their button is pressed, and the player list has a name filter.
 - [x] F17. Coach sidebar: new "Profiles" section (`/coach/profiles`) for profile management. Creating players moved out of Players, which is now a view. Edit links open the profile with the editor already open.
+- [x] F26. Trial squads: coach `/coach/squads` (date and sport, ranking with the top 5 taken in, Take in / Take out on each row, Reset and Clear, short notice, pick) and `/coach/squads/[id]` (swap, remove, add, lock or discard with a confirm step); scout `/scout/squads`; player "Trial squad" card on `/me`. The sport bar applies. Mocks follow the same rules (`mocks/squads.ts`, demo storage key `academy-mock-db-v7`). Also fixed: profile charts now shrink when an open window gets narrower.
+- [x] F27. Positions: select on Add player and (coach) in the profile editor, shown on profiles and player lists; position tags with the highlighted stat on the coach and scout squad screens. Demo storage key `academy-mock-db-v7`.
+- [x] F29. Second sport: fields on Add player and (coach) profile editor, both sports on lists, search and profile, a "Match numbers for" switch on a two sport profile, "Already in the X squad this date" rows on the ranking and draft squad, and the reason on the player's squad card. Demo storage key `academy-mock-db-v8`.
+- [x] F28. Phone layout for squads: each row has the name, attendance ("att.") and button on one line and the position stats below at full width; only the highlighted stat is tinted; no In/Out badge while choosing; Reset shows only after a change; shorter instructions. On phones the sport bar is one swipeable row with a faded right edge that keeps the chosen sport in view.
 - [x] F9. Deploy `frontend/` to Vercel with `BACKEND_URL` set. This is the live URL we submit: https://vibe-coding-challenge-2-0-nrg.vercel.app/
 
 ---
@@ -458,7 +586,7 @@ Academies: **Dumka Sports Academy** (Dumka, all 7 sports) holds everything below
 
 Dumka accounts: `coach / coach123`, `scout / scout123`, a pending scout `new.scout@example.com / scout123` (full seed only, for showing the approval flow), and one login per player: lowercase first name, password name + `123` (for example `dev / dev123`).
 
-16 players in 7 sports, each with 4 closed sessions and 2 matches with real stat lines: Football (Aarav, Bina, Chandan), Cricket (Dev, Esha, Farhan), Badminton (Gita, Harsh), Volleyball (Indu, Jay), Kabaddi (Kiran, Lakshmi), Hockey (Manoj, Nisha), Table Tennis (Omkar, Pooja). Not Ready: Chandan, Farhan, Harsh, Lakshmi. The Football table below is the one the four checks use.
+22 players in 7 sports, each on 4 closed sessions with real match stat lines: Football (Aarav, Bina, Chandan), Cricket (Dev, Esha, Farhan, Rohan, Sneha, Meera, Amit), Badminton (Gita, Harsh), Volleyball (Indu, Jay, Ritu, Sameer), Kabaddi (Kiran, Lakshmi), Hockey (Manoj, Nisha), Table Tennis (Omkar, Pooja). Not Ready: Chandan, Farhan, Harsh, Lakshmi. **Dev also plays Kabaddi** (Raider) as a second sport, with no Kabaddi sessions or matches yet. The Football table below is the one the four checks use.
 
 Football. Sessions (all closed): 2026-10-25, 2026-10-27, 2026-10-29, 2026-11-01. Matches: 2026-10-29 and 2026-11-01.
 
@@ -473,6 +601,19 @@ How each check is shown:
 2. Match 2026-11-01 scores Aarav and Bina. Adding Chandan returns 422 "absent that day".
 3. Chandan (50%) not Ready. Bina at exactly 75% with 2 matches is Ready.
 4. Log in as `scout`: sees Aarav and Bina only. Log in as `chandan`: sees only his own row. Calling `/api/players` directly gives the same filtered result.
+
+### Phase 2 checks (trial squads)
+1. **Six Ready cricketers.** By average runs: Dev 59.5, Rohan 48, Sneha 40, Meera 32, Esha 15.5 are in; Amit (6) is out. Farhan is not Ready, so is not listed. Coach → Trial squads → Cricket.
+2. **Four Ready.** Volleyball has exactly Jay, Sameer, Indu, Ritu: the squad is those four and says short.
+3. **Second sport, same day.** With Dev in the Cricket squad, `PATCH /api/squads/<another sport's squad that date>` with `{ "in": "<Dev's id>" }` answers 409. The screens never offer another sport's player, so this one is shown through the API.
+4. **After lock.** Lock a squad: the change buttons go, and `PATCH`, `lock` and `DELETE` answer 409.
+5. **Phase 1 still holds.** A closed session refuses new marks (409); an absent player is refused on a match (422).
+
+**Two sports on screen:** pick the Cricket squad with Dev in it, then open the Kabaddi ranking for the same date: Dev is listed as "Already in the Cricket squad this date" and cannot be taken in.
+
+All five run automatically in `backend/test/squads.api.test.js`.
+
+`npm run seed:missing` also adds the six squad players to a Dumka academy seeded earlier, with their own marks and score lines, changing nothing that exists.
 
 ---
 
@@ -489,9 +630,7 @@ How each check is shown:
 
 - Run it: `cd frontend && npm run dev`. `frontend/.env.local` has `NEXT_PUBLIC_USE_MOCKS=true` (demo data in the browser, no backend). Set it to `false` and set `BACKEND_URL` to use the real API. `NEXT_PUBLIC_*` values are fixed at build time, so restart or rebuild after changing it.
 - Mock data is stored in `localStorage`. To reset the demo, run `localStorage.clear()` in the browser console.
-- Visual rules come from the `landing-page-design` skill (Part B): Geist only, named text styles in `globals.css` (`heading-5`, `body-6`, `button-md`, ...), spacing from the 0/2/4/8/12/16/24/32/40/48/64/80/96 table, dark surfaces from the approved set, Phosphor icons, no hyphens in copy.
-- Theme: the navy blue football club look from the reference design wins over the generic dark colours in the skill (the user asked for it). The skill's type, spacing, motion and state rules still apply.
-- Deslop pass (`deslop-ui` skill): flat navy surfaces, one solid blue accent, colour only for real states (green present, red absent, amber ready). No gradients, glows, blurred blobs, dot grids, pulsing dots, all caps labels or glass cards. Blur is kept only on the floating nav bar. Radius scale: `rounded-lg` controls, `rounded-xl` panels, `rounded-md` tags, circles only for round things. Every number on a profile must come from the API: no invented jersey numbers, honours or decorative charts. Copy is sentence case, plain words, no exclamation marks.
+- Theme and visual rules: see F15 (Onthi palette, Be Vietnam Pro, sport colours) and the tokens in `app/globals.css`. Phosphor icons, sentence case, plain words, no exclamation marks. Every number on a profile must come from the API: no invented jersey numbers, honours or decorative charts.
 - Photos: the browser shrinks the picture first (longest side 1200px, JPEG), then uploads it. With mocks on, the picture is kept in the browser instead of Cloudinary. Cards use `object-fit: cover` and show a silhouette when a player has no photo.
 - App icons live in `frontend/public/` (`favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`, `apple-touch-icon.png` 180px, `android-chrome-192x192.png`, `android-chrome-512x512.png`, `site.webmanifest`) and are linked from `metadata.icons` in `src/app/layout.tsx`. The old `src/app/icon.svg` was removed so it does not override them. The same shield logo is shown in the app by `BrandMark` (`components/BrandMark.tsx`), from `public/brand-mark.png`, a transparent cut of the icon (the icon files have a white background that shows as a white box on dark surfaces): sidebar, phone top bar, sign-in panel and its phone header, and the 404 page.
 - On the real backend the match form lists everyone of the sport, and disables players who were not present that day (the server still refuses them with 422 if one gets through).

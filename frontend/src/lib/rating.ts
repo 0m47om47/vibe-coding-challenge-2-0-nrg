@@ -25,8 +25,8 @@ export function radarAxes(player: PlayerStats, history: PlayerHistory): Axis[] {
     {
       key: "matches",
       label: "Matches",
-      value: pct(player.matchesPlayed, history.peers.matches),
-      detail: `${player.matchesPlayed} played, academy most ${history.peers.matches}`,
+      value: pct(n, history.peers.matches),
+      detail: `${n} played, academy most ${history.peers.matches}`,
     },
   ];
   for (const f of SPORT_STATS[player.sport]) {

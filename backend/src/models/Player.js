@@ -7,6 +7,9 @@ const playerSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     age: { type: Number, required: true, min: 3, max: 100 },
     sport: { type: String, enum: SPORTS, required: true },
+    position: { type: String }, // optional, one of POSITIONS[sport]. Set by the coach
+    secondSport: { type: String, enum: SPORTS }, // optional, never the same as sport. Set by the coach
+    secondPosition: { type: String }, // optional, one of POSITIONS[secondSport]
     // Optional profile (AGENTS.md §3). Missing means not set.
     photoUrl: { type: String },
     heightCm: { type: Number, min: 50, max: 250 },
