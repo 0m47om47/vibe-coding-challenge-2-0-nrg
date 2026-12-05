@@ -20,6 +20,42 @@ Out of scope, do not build: payments, video, mobile app, chat, WhatsApp, maps.
 
 ---
 
+## Requirement status 
+
+**All requirements, Phase 1 and Phase 2, are met.** Checked on this branch against a local database: 42 backend tests pass, the trial squad browser flow passes on the real backend, and 66 browser checks of the earlier features pass with no page, console or server errors.
+
+| Phase 2 requirement | Status | How it is shown (§9) |
+|---|---|---|
+| Coach picks a trial squad of 5 for one sport on one date, from Ready players of that sport only | Met | Check 1 |
+| Ready is unchanged (at least 75% attendance and at least 2 matches). A score never changes Ready | Met | §3, unit and API tests |
+| Ordered by average match score, no score last, top 5 make the squad | Met | Check 1 |
+| Fewer than 5 Ready players gives a short squad, and the desk says so | Met | Check 2 |
+| One squad per player per date | Met | Check 3 |
+| The coach can change a name until the squad is locked, and after lock it stays | Met | Check 4 |
+| The scout sees the squad and each average, and no player who is not Ready | Met | §3 Who sees what, browser flow |
+| A player sees only their own result (in or out, own average) | Met | Browser flow |
+| Phase 1 still holds: a closed session stays locked, an absent player is refused on a match | Met | Check 5 |
+
+| Phase 1 requirement | Status |
+|---|---|
+| Players, practice sessions, present or absent marks, closing locks the session | Met |
+| Matches list only players who were present that day (422 otherwise) | Met |
+| Ready board from attendance and matches, 75% exactly counts | Met |
+| Coach, scout and player see only what their role allows, enforced in the backend | Met |
+
+### Added beyond the brief
+- **Choosing the squad:** the top 5 are suggested and the coach can take players in or out before creating it, then swap, remove or add until lock (§3 Trial squads).
+- **Positions:** per-sport player positions, with squad screens showing the stats that matter for each position and an all-rounder's strongest one highlighted. Football and Hockey gained `tackles` and `saves` (§3 Positions).
+- **Sport colours:** one bright colour per sport on a colour coded sport bar (F15, F16).
+- **Phone layout:** compact squad rows and a one-row swipeable sport bar (F28).
+
+### Before the live site shows this
+- Vercel deploys from `main` (§10). On the date above these changes are on `vc2p2` and not yet merged, so the checks above are for this branch, not the live site.
+- Run `npm run seed:missing` against the live database so existing seeded players get positions, tackles and saves. It only fills what is missing.
+- Photo upload was not part of the browser checks, because it sends files to Cloudinary.
+
+---
+
 ## 2. Tech and architecture
 
 The repo has **two separate apps in two folders**. They share nothing except the API contract in §4–§5.
@@ -520,8 +556,9 @@ Independent from day one: work with `NEXT_PUBLIC_USE_MOCKS=true` until the backe
 - [x] F21. Academies: `/register-academy` (name, town, sports, coach login), "Register your academy" on the sign-in page, academy picker on scout sign-up, the academy's name in the sidebar, Academy settings for coaches (`/coach/academy`), a Coaches choice in Profiles (`components/CoachManager.tsx`), and every sport menu shows only the academy's sports. Mocks follow the same rules (demo storage key `academy-mock-db-v5`).
 - [x] F20. Profile management made compact: a Players / Scouts choice first (Scouts shows how many requests are waiting), then only that group's options (`components/PlayerManager.tsx`, `components/ScoutAccess.tsx`). Both "add" forms stay closed until their button is pressed, and the player list has a name filter.
 - [x] F17. Coach sidebar: new "Profiles" section (`/coach/profiles`) for profile management. Creating players moved out of Players, which is now a view. Edit links open the profile with the editor already open.
-- [x] F26. Trial squads: coach `/coach/squads` (date and sport, ranking with the top 5 taken in, Take in / Take out on each row, Reset and Clear, short notice, pick) and `/coach/squads/[id]` (swap, remove, add, lock or discard with a confirm step); scout `/scout/squads`; player "Trial squad" card on `/me`. The sport bar applies. Mocks follow the same rules (`mocks/squads.ts`, demo storage key `academy-mock-db-v6`). Also fixed: profile charts now shrink when an open window gets narrower.
+- [x] F26. Trial squads: coach `/coach/squads` (date and sport, ranking with the top 5 taken in, Take in / Take out on each row, Reset and Clear, short notice, pick) and `/coach/squads/[id]` (swap, remove, add, lock or discard with a confirm step); scout `/scout/squads`; player "Trial squad" card on `/me`. The sport bar applies. Mocks follow the same rules (`mocks/squads.ts`, demo storage key `academy-mock-db-v7`). Also fixed: profile charts now shrink when an open window gets narrower.
 - [x] F27. Positions: select on Add player and (coach) in the profile editor, shown on profiles and player lists; position tags with the highlighted stat on the coach and scout squad screens. Demo storage key `academy-mock-db-v7`.
+- [x] F28. Phone layout for squads: each row has the name, attendance ("att.") and button on one line and the position stats below at full width; only the highlighted stat is tinted; no In/Out badge while choosing; Reset shows only after a change; shorter instructions. On phones the sport bar is one swipeable row with a faded right edge that keeps the chosen sport in view.
 - [x] F9. Deploy `frontend/` to Vercel with `BACKEND_URL` set. This is the live URL we submit: https://vibe-coding-challenge-2-0-nrg.vercel.app/
 
 ---
@@ -578,9 +615,7 @@ All five run automatically in `backend/test/squads.api.test.js`.
 
 - Run it: `cd frontend && npm run dev`. `frontend/.env.local` has `NEXT_PUBLIC_USE_MOCKS=true` (demo data in the browser, no backend). Set it to `false` and set `BACKEND_URL` to use the real API. `NEXT_PUBLIC_*` values are fixed at build time, so restart or rebuild after changing it.
 - Mock data is stored in `localStorage`. To reset the demo, run `localStorage.clear()` in the browser console.
-- Visual rules come from the `landing-page-design` skill (Part B): Geist only, named text styles in `globals.css` (`heading-5`, `body-6`, `button-md`, ...), spacing from the 0/2/4/8/12/16/24/32/40/48/64/80/96 table, dark surfaces from the approved set, Phosphor icons, no hyphens in copy.
-- Theme: the navy blue football club look from the reference design wins over the generic dark colours in the skill (the user asked for it). The skill's type, spacing, motion and state rules still apply.
-- Deslop pass (`deslop-ui` skill): flat navy surfaces, one solid blue accent, colour only for real states (green present, red absent, amber ready). No gradients, glows, blurred blobs, dot grids, pulsing dots, all caps labels or glass cards. Blur is kept only on the floating nav bar. Radius scale: `rounded-lg` controls, `rounded-xl` panels, `rounded-md` tags, circles only for round things. Every number on a profile must come from the API: no invented jersey numbers, honours or decorative charts. Copy is sentence case, plain words, no exclamation marks.
+- Theme and visual rules: see F15 (Onthi palette, Be Vietnam Pro, sport colours) and the tokens in `app/globals.css`. Phosphor icons, sentence case, plain words, no exclamation marks. Every number on a profile must come from the API: no invented jersey numbers, honours or decorative charts.
 - Photos: the browser shrinks the picture first (longest side 1200px, JPEG), then uploads it. With mocks on, the picture is kept in the browser instead of Cloudinary. Cards use `object-fit: cover` and show a silhouette when a player has no photo.
 - App icons live in `frontend/public/` (`favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`, `apple-touch-icon.png` 180px, `android-chrome-192x192.png`, `android-chrome-512x512.png`, `site.webmanifest`) and are linked from `metadata.icons` in `src/app/layout.tsx`. The old `src/app/icon.svg` was removed so it does not override them. The same shield logo is shown in the app by `BrandMark` (`components/BrandMark.tsx`), from `public/brand-mark.png`, a transparent cut of the icon (the icon files have a white background that shows as a white box on dark surfaces): sidebar, phone top bar, sign-in panel and its phone header, and the 404 page.
 - On the real backend the match form lists everyone of the sport, and disables players who were not present that day (the server still refuses them with 422 if one gets through).
