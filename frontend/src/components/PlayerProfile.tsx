@@ -208,6 +208,7 @@ function ProfileHeader({
               </span>
             ))}
             {player.nationality && <span>{player.nationality}</span>}
+            {player.dateOfBirth && <span>Born {formatDate(player.dateOfBirth)}</span>}
             <ReadyBadge ready={player.ready} />
           </p>
         </div>

@@ -1,5 +1,6 @@
 import Player from "../models/Player.js";
 import { profileJSON } from "../utils/toJSON.js";
+import { ageOf } from "../utils/age.js";
 import { plays, playsFilter, sportsOf } from "../utils/sports.js";
 import Session from "../models/Session.js";
 import Match from "../models/Match.js";
@@ -58,7 +59,7 @@ export function computeStats(players, sessions, matches) {
     return {
       id,
       name: p.name,
-      age: p.age,
+      age: ageOf(p),
       sport: p.sport,
       ...profileJSON(p),
       sessionsHeld: h,

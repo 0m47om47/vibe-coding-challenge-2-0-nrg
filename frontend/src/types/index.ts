@@ -42,6 +42,7 @@ export interface Player {
   age: number;
   sport: Sport;
   position?: string; // one of POSITIONS[sport] in lib/sportStats.ts, set by the coach. Absent when not set
+  dateOfBirth?: string; // YYYY-MM-DD, set by the coach. When set, age is worked out from it. Never sent to a scout
   secondSport?: Sport; // optional, never the same as sport. Set by the coach
   secondPosition?: string; // one of POSITIONS[secondSport]. Absent when not set
   photoUrl?: string; // https Cloudinary URL, or a data URL in mock mode. Absent when no photo
@@ -52,6 +53,7 @@ export interface Player {
 
 // Sent to PATCH /api/players/:id. Every field is optional. null clears the value.
 export interface PlayerProfileUpdate {
+  dateOfBirth?: string | null; // coach only
   position?: string | null; // coach only
   secondSport?: Sport | null; // coach only
   secondPosition?: string | null; // coach only

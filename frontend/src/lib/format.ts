@@ -19,6 +19,12 @@ export function todayISO(): string {
   return `${n.getFullYear()}-${mm}-${dd}`;
 }
 
+/** Whole years from a date of birth to a day, both YYYY-MM-DD. */
+export function ageOn(birth: string, day: string = todayISO()): number {
+  const years = Number(day.slice(0, 4)) - Number(birth.slice(0, 4));
+  return day.slice(5) < birth.slice(5) ? years - 1 : years; // before this year's birthday
+}
+
 export const homeFor = (role: Role) =>
   role === "coach" ? "/coach" : role === "scout" ? "/scout" : "/me";
 

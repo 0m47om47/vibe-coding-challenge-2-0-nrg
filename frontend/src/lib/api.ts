@@ -110,7 +110,7 @@ export const api = {
     list: (sport?: Sport) => request<{ players: PlayerStats[] }>("GET", `/players${qs({ sport })}`),
     get: (id: string) => request<{ player: PlayerStats }>("GET", `/players/${id}`),
     history: (id: string, sport?: Sport) => request<{ history: PlayerHistory }>("GET", `/players/${id}/history${qs({ sport })}`),
-    create: (body: { name: string; age: number; sport: Sport; position?: string; secondSport?: Sport; secondPosition?: string; username: string; password: string }) =>
+    create: (body: { name: string; age: number; dateOfBirth?: string; sport: Sport; position?: string; secondSport?: Sport; secondPosition?: string; username: string; password: string }) =>
       request<{ player: Player }>("POST", "/players", body),
     update: (id: string, body: PlayerProfileUpdate) =>
       request<{ player: PlayerStats }>("PATCH", `/players/${id}`, body),
