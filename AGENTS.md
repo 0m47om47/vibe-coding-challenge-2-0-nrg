@@ -22,7 +22,7 @@ Out of scope, do not build: payments, video, mobile app, chat, WhatsApp, maps.
 
 ## Requirement status 
 
-**All requirements, Phase 1 and Phase 2, are met.** Checked on this branch against a local database: 44 backend tests pass, a two sport browser flow passes, the trial squad browser flow passes on the real backend, and 66 browser checks of the earlier features pass with no page, console or server errors.
+**All requirements, Phase 1 and Phase 2, are met.** Checked on this branch against a local database: 48 backend tests pass, a two sport browser flow passes, the trial squad browser flow passes on the real backend, and 66 browser checks of the earlier features pass with no page, console or server errors.
 
 | Phase 2 requirement | Status | How it is shown (§9) |
 |---|---|---|
@@ -140,6 +140,8 @@ These are the rules the code must follow. Marked **[decision]** where we chose a
 ### Players
 - Fields: name, age, sport. One academy, so no academy field.
 - Only the coach adds players. Adding a player also creates that player's login (username + password).
+- On Add player the coach can pick a **date of birth** from the calendar, which fills in the age (and locks the age box), or type the age. The date of birth is saved (`dateOfBirth`, optional) and **the age is worked out from it on every read**, so it goes up on the birthday by itself. The coach can set, change or clear it in the profile editor; clearing it keeps the age as it stands. Without one the typed age stays as it is.
+- **[decision]** The date of birth is seen by the coach and the player only; a scout gets the age but never the date. Only the coach changes it (403 otherwise). It must make the age 3 to 100. "Today" is the date in India (`Asia/Kolkata`).
 - Each player has a main sport and **may have a second one** (different from the main one, run by the academy), set by the coach when adding the player or editing the profile; a player changing it gets 403.
 - **[decision]** With two sports a player is on the session rosters, match sheets, sport filter and squad rankings of both. **Attendance and Ready are one per player**, counted over both sports together. Match numbers, match score and position are per sport.
 - **[decision]** The second sport cannot be removed or changed while the player is in a draft squad of it (409). A locked squad keeps the name. Removing a sport stops its sessions and matches counting; the records stay. A player added to a sport does not join sessions already opened.
@@ -301,6 +303,7 @@ interface Player {
   age: number;
   sport: Sport;
   position?: string;          // one of the sport's positions (§3). Absent when not set
+  dateOfBirth?: string;       // YYYY-MM-DD. age is worked out from it. Never sent to a scout
   secondSport?: Sport;        // optional, never the same as sport
   secondPosition?: string;    // one of secondSport's positions
   photoUrl?: string;          // https Cloudinary URL. Absent when no photo
@@ -313,6 +316,7 @@ interface Player {
 interface PlayerProfileUpdate {
   position?: string | null;   // coach only
   secondSport?: Sport | null; // coach only
+  dateOfBirth?: string | null; // coach only
   secondPosition?: string | null; // coach only
   photoUrl?: string | null;
   heightCm?: number | null;
@@ -423,7 +427,7 @@ All under `/api`. JSON in, JSON out. Errors always use the `ApiError` shape. Aut
 |---|---|---|---|---|
 | GET | `/api/players` | coach, scout, player | – | 200 `{ players: PlayerStats[] }`. **Coach: all. Scout: only ready. Player: array with only themselves.** Optional `?sport=` |
 | GET | `/api/players/:id` | coach, scout, player | – | 200 `{ player: PlayerStats }`. Scout/player rules above → 404 |
-| POST | `/api/players` | coach | `{ name, age, sport, position?, secondSport?, secondPosition?, username, password }` | 201 `{ player: Player }`. 409 if username taken, 400 on bad input |
+| POST | `/api/players` | coach | `{ name, age, dateOfBirth?, sport, position?, secondSport?, secondPosition?, username, password }` (`age` is ignored and may be left out when `dateOfBirth` is sent) | 201 `{ player: Player }`. 409 if username taken, 400 on bad input |
 | GET | `/api/players/:id/history` | coach, scout, player | – | 200 `{ history: PlayerHistory }`. Optional `?sport=` (one of the player's sports, default the main one, else 400) picks whose matches and academy best are returned; sessions cover both. Same rules as `GET /api/players/:id` (scout: Ready only, player: own only, else 404) |
 | PATCH | `/api/players/:id` | coach (any), player (own only) | `PlayerProfileUpdate` | 200 `{ player: PlayerStats }`. 400 on bad input or a `photoUrl` that is not this player's Cloudinary URL. 403 scout. 404 player editing someone else |
 | POST | `/api/players/:id/photo-signature` | coach (any), player (own only) | – | 200 `{ ticket: PhotoUploadTicket }`. 503 if Cloudinary is not configured. 403 scout. 404 player asking for someone else |
@@ -570,6 +574,7 @@ Independent from day one: work with `NEXT_PUBLIC_USE_MOCKS=true` until the backe
 - [x] F17. Coach sidebar: new "Profiles" section (`/coach/profiles`) for profile management. Creating players moved out of Players, which is now a view. Edit links open the profile with the editor already open.
 - [x] F26. Trial squads: coach `/coach/squads` (date and sport, ranking with the top 5 taken in, Take in / Take out on each row, Reset and Clear, short notice, pick) and `/coach/squads/[id]` (swap, remove, add, lock or discard with a confirm step); scout `/scout/squads`; player "Trial squad" card on `/me`. The sport bar applies. Mocks follow the same rules (`mocks/squads.ts`, demo storage key `academy-mock-db-v7`). Also fixed: profile charts now shrink when an open window gets narrower.
 - [x] F27. Positions: select on Add player and (coach) in the profile editor, shown on profiles and player lists; position tags with the highlighted stat on the coach and scout squad screens. Demo storage key `academy-mock-db-v7`.
+- [x] F30. New logo everywhere (icons and `BrandMark`). Date of birth calendar on Add player and (coach) in the profile editor; saved, and the age follows it (`backend/src/utils/age.js`, `ageOn` in `lib/format.ts`).
 - [x] F29. Second sport: fields on Add player and (coach) profile editor, both sports on lists, search and profile, a "Match numbers for" switch on a two sport profile, "Already in the X squad this date" rows on the ranking and draft squad, and the reason on the player's squad card. Demo storage key `academy-mock-db-v8`.
 - [x] F28. Phone layout for squads: each row has the name, attendance ("att.") and button on one line and the position stats below at full width; only the highlighted stat is tinted; no In/Out badge while choosing; Reset shows only after a change; shorter instructions. On phones the sport bar is one swipeable row with a faded right edge that keeps the chosen sport in view.
 - [x] F9. Deploy `frontend/` to Vercel with `BACKEND_URL` set. This is the live URL we submit: https://vibe-coding-challenge-2-0-nrg.vercel.app/
@@ -632,7 +637,7 @@ All five run automatically in `backend/test/squads.api.test.js`.
 - Mock data is stored in `localStorage`. To reset the demo, run `localStorage.clear()` in the browser console.
 - Theme and visual rules: see F15 (Onthi palette, Be Vietnam Pro, sport colours) and the tokens in `app/globals.css`. Phosphor icons, sentence case, plain words, no exclamation marks. Every number on a profile must come from the API: no invented jersey numbers, honours or decorative charts.
 - Photos: the browser shrinks the picture first (longest side 1200px, JPEG), then uploads it. With mocks on, the picture is kept in the browser instead of Cloudinary. Cards use `object-fit: cover` and show a silhouette when a player has no photo.
-- App icons live in `frontend/public/` (`favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`, `apple-touch-icon.png` 180px, `android-chrome-192x192.png`, `android-chrome-512x512.png`, `site.webmanifest`) and are linked from `metadata.icons` in `src/app/layout.tsx`. The old `src/app/icon.svg` was removed so it does not override them. The same shield logo is shown in the app by `BrandMark` (`components/BrandMark.tsx`), from `public/brand-mark.png`, a transparent cut of the icon (the icon files have a white background that shows as a white box on dark surfaces): sidebar, phone top bar, sign-in panel and its phone header, and the 404 page.
+- App icons live in `frontend/public/` (`favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`, `apple-touch-icon.png` 180px, `android-chrome-192x192.png`, `android-chrome-512x512.png`, `site.webmanifest`) and are linked from `metadata.icons` in `src/app/layout.tsx`. The logo is a red lightning arrow with a silver edge on a dark rounded tile. The icons have transparent rounded corners, except the Apple one, which is a full square. The app shows the same tile through `BrandMark` (`components/BrandMark.tsx`, `public/logo.png`): sidebar, phone top bar, sign-in panel and its phone header, and the 404 page.
 - On the real backend the match form lists everyone of the sport, and disables players who were not present that day (the server still refuses them with 422 if one gets through).
 
 

@@ -6,6 +6,7 @@ const playerSchema = new mongoose.Schema(
     academyId: { type: mongoose.Schema.Types.ObjectId, ref: "Academy", required: true, index: true },
     name: { type: String, required: true, trim: true },
     age: { type: Number, required: true, min: 3, max: 100 },
+    dateOfBirth: { type: String }, // optional YYYY-MM-DD. When set, the age is worked out from it. Never sent to a scout
     sport: { type: String, enum: SPORTS, required: true },
     position: { type: String }, // optional, one of POSITIONS[sport]. Set by the coach
     secondSport: { type: String, enum: SPORTS }, // optional, never the same as sport. Set by the coach

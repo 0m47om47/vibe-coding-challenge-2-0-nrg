@@ -8,11 +8,12 @@ import { useSportFilter } from "@/components/SportFilter";
 import { PositionField, SecondSportFields, SportSelect } from "@/components/SportSelect";
 import { Button, Card, EmptyState, ErrorNote, Field, LinkButton, ListSkeleton, Notice, SportTag, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
+import { ageOn, todayISO } from "@/lib/format";
 import { positionIn, sportsOf } from "@/lib/sportStats";
 import { useLoad } from "@/lib/useLoad";
 import type { Sport } from "@/types";
 
-const blank = { name: "", age: "", sport: "Football" as Sport, position: "", secondSport: "" as Sport | "", secondPosition: "", username: "", password: "" };
+const blank = { name: "", birth: "", age: "", sport: "Football" as Sport, position: "", secondSport: "" as Sport | "", secondPosition: "", username: "", password: "" };
 
 /** Coach only. Find a player to edit, or add a new one. The add form stays closed until it is asked for. */
 export function PlayerManager() {
@@ -33,6 +34,12 @@ export function PlayerManager() {
   }, [sport]);
 
   const set = <K extends keyof typeof blank>(k: K, v: (typeof blank)[K]) => setForm((f) => ({ ...f, [k]: v }));
+  // A picked date of birth decides the age. Clearing it hands the box back for typing.
+  const setBirth = (birth: string) =>
+    setForm((f) => {
+      const complete = /^(19|20)\d\d-\d\d-\d\d$/.test(birth); // a half typed year is not a date yet
+      return { ...f, birth, age: complete ? String(Math.max(0, ageOn(birth))) : "" };
+    });
   const players = (data?.players ?? []).filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()));
 
   async function onSubmit(e: React.FormEvent) {
@@ -52,7 +59,7 @@ export function PlayerManager() {
 
     setBusy(true);
     try {
-      await api.players.create({ name, age, sport: form.sport, position: form.position || undefined, secondSport: form.secondSport || undefined, secondPosition: form.secondPosition || undefined, username, password: form.password });
+      await api.players.create({ name, age, dateOfBirth: form.birth || undefined, sport: form.sport, position: form.position || undefined, secondSport: form.secondSport || undefined, secondPosition: form.secondPosition || undefined, username, password: form.password });
       setAdded(`${name} was added. They can sign in as ${username}.`);
       setForm({ ...blank, sport: form.sport });
       reload();
@@ -89,11 +96,21 @@ export function PlayerManager() {
         <Card className="p-5">
           <h3 className="title-3 mb-4 text-ink">New player</h3>
           <form onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-3">
-            <Field label="Name" className="sm:col-span-2">
+            <Field label="Name" className="sm:col-span-3">
               <input className={inputClass} value={form.name} onChange={(e) => set("name", e.target.value)} autoComplete="off" />
             </Field>
-            <Field label="Age">
-              <input className={inputClass} inputMode="numeric" value={form.age} onChange={(e) => set("age", e.target.value.replace(/\D/g, "").slice(0, 3))} autoComplete="off" />
+            <Field label="Date of birth" hint="The age then updates by itself">
+              <input className={inputClass} type="date" max={todayISO()} value={form.birth} onChange={(e) => setBirth(e.target.value)} />
+            </Field>
+            <Field label="Age" hint={form.birth ? "From the date of birth" : "Or type it"}>
+              <input
+                className={`${inputClass} read-only:text-muted`}
+                inputMode="numeric"
+                readOnly={!!form.birth}
+                value={form.age}
+                onChange={(e) => set("age", e.target.value.replace(/\D/g, "").slice(0, 3))}
+                autoComplete="off"
+              />
             </Field>
             <Field label="Sport">
               <SportSelect value={form.sport} onChange={(v) => setForm((f) => ({ ...f, sport: v, position: "", ...(f.secondSport === v ? { secondSport: "" as const, secondPosition: "" } : {}) }))} />

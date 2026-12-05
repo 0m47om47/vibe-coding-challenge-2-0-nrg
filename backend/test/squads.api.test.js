@@ -297,3 +297,36 @@ test("two sports: dropping the second sport is refused while in its draft squad,
   assert.deepEqual(kept.members.map((m) => m.playerId), [id.A]);
 });
 
+test("date of birth: the age follows it, the coach and the player see it, a scout never does", async () => {
+  const bad = await coach("PATCH", `/players/${id.B}`, { dateOfBirth: "2999-01-01" });
+  assert.equal(bad.status, 400);
+  const { player } = await ok(await coach("PATCH", `/players/${id.B}`, { dateOfBirth: "2000-01-01" }));
+  assert.equal(player.dateOfBirth, "2000-01-01");
+  assert.ok(player.age >= 26);
+
+  // The saved number going stale makes no difference.
+  const { default: Player } = await import("../src/models/Player.js");
+  await Player.updateOne({ _id: id.B }, { $set: { age: 3 } });
+  assert.equal((await ok(await coach("GET", `/players/${id.B}`))).player.age, player.age);
+
+  const self = await as("p_b");
+  assert.equal((await ok(await self("GET", `/players/${id.B}`))).player.dateOfBirth, "2000-01-01");
+  assert.equal((await self("PATCH", `/players/${id.B}`, { dateOfBirth: "2001-01-01" })).status, 403);
+
+  await ok(await coach("POST", "/users/scouts", { email: "eyes@example.com", password: "secret123" }), 201);
+  const scout = await as("eyes@example.com");
+  const one = (await ok(await scout("GET", `/players/${id.B}`))).player;
+  assert.equal(one.age, player.age);
+  assert.ok(!("dateOfBirth" in one));
+  assert.ok((await ok(await scout("GET", "/players"))).players.every((p) => !("dateOfBirth" in p)));
+  assert.ok(!JSON.stringify((await ok(await scout("GET", "/squads"))).squads).includes("2000-01-01"));
+
+  const cleared = (await ok(await coach("PATCH", `/players/${id.B}`, { dateOfBirth: null }))).player;
+  assert.equal(cleared.age, player.age);
+  assert.ok(!("dateOfBirth" in cleared));
+
+  const made = (await ok(await coach("POST", "/players", { name: "Born", sport: "Cricket", dateOfBirth: "2005-06-15", username: "p_born", password: "secret123" }), 201)).player;
+  assert.equal(made.dateOfBirth, "2005-06-15");
+  assert.ok(made.age >= 20);
+});
+

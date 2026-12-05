@@ -1,5 +1,6 @@
 // In browser stand in for the backend API (AGENTS.md §5). Same routes, same rules, same error shapes.
 // State lives in localStorage so a refresh keeps the demo data. Clear it with: localStorage.clear()
+import { ageOn, todayISO } from "@/lib/format";
 import { plays, sportsOf } from "@/lib/sportStats";
 import { SPORTS } from "@/types";
 import { POSITIONS, SPORT_STATS } from "@/lib/sportStats";
@@ -106,6 +107,7 @@ function statsFor(db: MockDb, full: Player | MockPlayer): PlayerStats {
   const matches = db.matches.filter((m) => plays(p, m.sport) && m.scores.some((x) => x.playerId === p.id)).length;
   return {
     ...p,
+    ...(p.dateOfBirth ? { age: ageOn(p.dateOfBirth) } : {}),
     sessionsHeld: held,
     sessionsPresent: present,
     attendancePct: held === 0 ? 0 : Math.round((present / held) * 1000) / 10,
@@ -114,6 +116,12 @@ function statsFor(db: MockDb, full: Player | MockPlayer): PlayerStats {
     ready: held > 0 && present * 4 >= held * 3 && matches >= 2,
   };
 }
+
+// A scout sees a player's age, never the date of birth.
+const withoutBirth = ({ dateOfBirth: _birth, ...p }: PlayerStats): PlayerStats => p;
+
+const badBirth = (v: unknown): MockResponse | null =>
+  isDate(v) && v <= todayISO() && ageOn(v) >= 3 && ageOn(v) <= 100 ? null : fail(400, "The date of birth must make the age 3 to 100.");
 
 const nameOf = (db: MockDb, id: string) => db.players.find((p) => p.id === id)?.name ?? "";
 
@@ -329,7 +337,7 @@ export async function mockRequest(method: string, path: string, body?: unknown):
       if (sport && !isSport(sport)) return BAD_SPORT;
       let list = d.players.filter((p) => !sport || plays(p, sport as Sport)).map((p) => statsFor(d, p));
       if (me.role === "player") list = list.filter((p) => p.id === me.playerId);
-      if (me.role === "scout") list = list.filter((p) => p.ready);
+      if (me.role === "scout") list = list.filter((p) => p.ready).map(withoutBirth);
       return ok({ players: list.sort((a, c) => a.name.localeCompare(c.name)) });
     }
     if (method === "GET" && seg.length === 2) {
@@ -337,7 +345,7 @@ export async function mockRequest(method: string, path: string, body?: unknown):
       if (!p || (me.role === "player" && p.id !== me.playerId)) return fail(404, "Player not found.");
       const stats = statsFor(d, p);
       if (me.role === "scout" && !stats.ready) return fail(404, "Player not found.");
-      return ok({ player: stats });
+      return ok({ player: me.role === "scout" ? withoutBirth(stats) : stats });
     }
     if (method === "GET" && seg.length === 3 && seg[2] === "history") {
       const p = d.players.find((x) => x.id === seg[1]);
@@ -414,6 +422,11 @@ export async function mockRequest(method: string, path: string, body?: unknown):
         }
         sports = { secondSport: second, secondPosition };
       }
+      if (b.dateOfBirth !== undefined) {
+        if (me.role !== "coach") return fail(403, "Only the coach sets a player's date of birth.");
+        const refused = b.dateOfBirth === null ? null : badBirth(b.dateOfBirth);
+        if (refused) return refused;
+      }
       let unsetPosition = false;
       let newPosition: string | undefined;
       if (b.position !== undefined) {
@@ -451,12 +464,17 @@ export async function mockRequest(method: string, path: string, body?: unknown):
           return fail(400, "photoUrl must be the photo you just uploaded for this player.");
         } else set.photoUrl = b.photoUrl;
       }
-      if (Object.keys(set).length + clear.length === 0 && !unsetPosition && !newPosition && !sports) {
+      if (Object.keys(set).length + clear.length === 0 && !unsetPosition && !newPosition && !sports && b.dateOfBirth === undefined) {
         return fail(400, "Send at least one of: position, secondSport, secondPosition, photoUrl, heightCm, weightKg, nationality.");
       }
       Object.assign(p, set);
       if (newPosition) p.position = newPosition;
       if (unsetPosition) delete p.position;
+      if (b.dateOfBirth !== undefined) {
+        if (p.dateOfBirth) p.age = ageOn(p.dateOfBirth);
+        delete p.dateOfBirth;
+        if (typeof b.dateOfBirth === "string") Object.assign(p, { dateOfBirth: b.dateOfBirth, age: ageOn(b.dateOfBirth) });
+      }
       if (sports) {
         delete p.secondSport;
         delete p.secondPosition;
@@ -477,7 +495,11 @@ export async function mockRequest(method: string, path: string, body?: unknown):
       const username = String(b.username ?? "").trim().toLowerCase();
       const password = String(b.password ?? "");
       if (!name || name.length > 80) return fail(400, "name must be 1-80 characters.");
-      if (!Number.isInteger(b.age) || (b.age as number) < 3 || (b.age as number) > 100) {
+      const dateOfBirth = typeof b.dateOfBirth === "string" && b.dateOfBirth ? b.dateOfBirth : undefined;
+      const wrongBirth = dateOfBirth ? badBirth(dateOfBirth) : null;
+      if (wrongBirth) return wrongBirth;
+      const age = dateOfBirth ? ageOn(dateOfBirth) : b.age;
+      if (!Number.isInteger(age) || (age as number) < 3 || (age as number) > 100) {
         return fail(400, "age must be a whole number between 3 and 100.");
       }
       if (!isSport(b.sport)) return BAD_SPORT;
@@ -504,7 +526,7 @@ export async function mockRequest(method: string, path: string, body?: unknown):
         const bad = badPosition(secondSport as Sport, secondPosition);
         if (bad) return bad;
       }
-      const player: MockPlayer = { id: nextId(db, "p"), academyId: academy.id, name, age: b.age as number, sport: b.sport, ...(position ? { position } : {}), ...(secondSport ? { secondSport: secondSport as Sport } : {}), ...(secondPosition ? { secondPosition } : {}) };
+      const player: MockPlayer = { id: nextId(db, "p"), academyId: academy.id, name, age: age as number, ...(dateOfBirth ? { dateOfBirth } : {}), sport: b.sport, ...(position ? { position } : {}), ...(secondSport ? { secondSport: secondSport as Sport } : {}), ...(secondPosition ? { secondPosition } : {}) };
       db.players.push(player);
       db.users.push({ id: nextId(db, "u"), username, password, role: "player", playerId: player.id, academyId: academy.id });
       saveDb(db);

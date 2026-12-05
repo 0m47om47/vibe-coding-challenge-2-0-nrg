@@ -10,6 +10,7 @@ import { getPlayerStats } from "../services/stats.js";
 import { cloudinaryConfig, createUploadTicket, isPlayerPhotoUrl } from "../services/cloudinary.js";
 import { HttpError } from "../utils/httpError.js";
 import { playerJSON } from "../utils/toJSON.js";
+import { ageOf, ageOn, todayInIndia } from "../utils/age.js";
 import { playsFilter, sportsOf, plays } from "../utils/sports.js";
 import Squad from "../models/Squad.js";
 import { assertAcademySport, assertUsername } from "../utils/academy.js";
@@ -18,12 +19,24 @@ import {
   assertSport,
   assertString,
   assertPosition,
+  assertDate,
   assertInt,
   isObjectId,
 } from "../utils/validate.js";
 
 const router = Router();
 router.use(requireAuth);
+
+// A scout sees a player's age, never the date of birth.
+const forRole = (role, { dateOfBirth, ...p }) => (role === "scout" || !dateOfBirth ? p : { ...p, dateOfBirth });
+
+// A real date in the past that makes an age the academy accepts.
+function assertBirth(v) {
+  const date = assertDate(v, "dateOfBirth");
+  const age = ageOn(date);
+  if (date > todayInIndia() || age < 3 || age > 100) throw new HttpError(400, "The date of birth must make the age 3 to 100.");
+  return date;
+}
 
 // coach: everyone. scout: only Ready players. player: only themselves.
 router.get("/", async (req, res) => {
@@ -38,7 +51,7 @@ router.get("/", async (req, res) => {
 
   let players = await getPlayerStats(filter);
   if (role === "scout") players = players.filter((p) => p.ready);
-  res.json({ players });
+  res.json({ players: players.map((p) => forRole(role, p)) });
 });
 
 // The one visibility rule for a single player: coach any, player only themselves, scout only Ready.
@@ -52,7 +65,7 @@ async function visiblePlayer(req) {
 
   const [player] = await getPlayerStats({ _id: id, academyId: req.user.academyId });
   if (!player || (role === "scout" && !player.ready)) throw notFound;
-  return player;
+  return forRole(role, player);
 }
 
 router.get("/:id", async (req, res) => {
@@ -97,7 +110,8 @@ function assertSecondSport(req, sport, v) {
 router.post("/", requireRole("coach"), async (req, res) => {
   const body = assertBody(req);
   const name = assertString(body.name, "name");
-  const age = assertInt(body.age, "age", { min: 3, max: 100 });
+  const dateOfBirth = body.dateOfBirth == null || body.dateOfBirth === "" ? undefined : assertBirth(body.dateOfBirth);
+  const age = dateOfBirth ? ageOn(dateOfBirth) : assertInt(body.age, "age", { min: 3, max: 100 });
   const sport = assertAcademySport(req, body.sport);
   const position = body.position == null || body.position === "" ? undefined : assertPosition(sport, body.position);
   const given = (v) => v != null && v !== "";
@@ -110,7 +124,7 @@ router.post("/", requireRole("coach"), async (req, res) => {
   const taken = () => new HttpError(409, `The username "${username}" is already taken.`);
   if (await User.exists({ username })) throw taken();
 
-  const player = await Player.create({ academyId: req.user.academyId, name, age, sport, position, secondSport, secondPosition });
+  const player = await Player.create({ academyId: req.user.academyId, name, age, dateOfBirth, sport, position, secondSport, secondPosition });
   try {
     await User.create({
       username,
@@ -148,6 +162,18 @@ router.patch("/:id", canEdit, async (req, res) => {
   const $unset = {};
   const apply = (key, value) => (value === null ? ($unset[key] = "") : ($set[key] = value));
 
+  if (body.dateOfBirth !== undefined) {
+    if (req.user.role !== "coach") throw new HttpError(403, "Only the coach sets a player's date of birth.");
+    if (body.dateOfBirth === null) {
+      const current = await Player.findOne({ _id: id, academyId: req.user.academyId }).lean();
+      if (!current) throw new HttpError(404, "Player not found.");
+      apply("dateOfBirth", null);
+      $set.age = ageOf(current); // keep the age as it stands today
+    } else {
+      apply("dateOfBirth", assertBirth(body.dateOfBirth));
+      $set.age = ageOn(body.dateOfBirth);
+    }
+  }
   if (body.position !== undefined || body.secondSport !== undefined || body.secondPosition !== undefined) {
     if (req.user.role !== "coach") throw new HttpError(403, "Only the coach sets a player's sports and positions.");
     const current = await Player.findOne({ _id: id, academyId: req.user.academyId }).lean();
@@ -201,7 +227,7 @@ router.patch("/:id", canEdit, async (req, res) => {
     }
   }
   if (Object.keys($set).length + Object.keys($unset).length === 0) {
-    throw new HttpError(400, "Send at least one of: position, secondSport, secondPosition, photoUrl, heightCm, weightKg, nationality.");
+    throw new HttpError(400, "Send at least one of: dateOfBirth, position, secondSport, secondPosition, photoUrl, heightCm, weightKg, nationality.");
   }
 
   const update = {};
