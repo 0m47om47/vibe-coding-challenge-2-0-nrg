@@ -102,23 +102,23 @@ export default function SquadPage() {
             <ol aria-label="Squad">
               {squad.members.map((m, i) => (
                 <li key={m.playerId} className="flex flex-col gap-3 border-t border-line p-4 first:border-t-0">
-                  <div className="flex items-center gap-3">
-                    <span className="w-6 shrink-0 text-center title-3 text-muted tabular-nums">{i + 1}</span>
-                    <div className="min-w-0 flex-1">
-                      <Link href={`/coach/players/${m.playerId}`} className="block truncate title-3 text-ink hover:text-accent-ink">
-                        {m.playerName}
-                      </Link>
-                      <div className="my-1">
-                        <FocusStats sport={squad.sport} position={m.position} focus={m.focus} />
-                      </div>
+                  <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+                    <span className="row-span-2 self-start pt-1 text-center title-3 text-muted tabular-nums sm:self-center sm:pt-0">{i + 1}</span>
+                    <Link href={`/coach/players/${m.playerId}`} className="block truncate title-3 text-ink hover:text-accent-ink">
+                      {m.playerName}
+                    </Link>
+                    <div className="flex items-center justify-end gap-2 sm:row-span-2">
+                      {!m.ready && <Badge tone="absent">No longer Ready</Badge>}
+                      {draft && changing !== m.playerId && (
+                        <Button size="sm" variant="secondary" aria-label={`Change ${m.playerName}`} onClick={() => startChange(m.playerId)}>
+                          Change
+                        </Button>
+                      )}
+                    </div>
+                    <div className="col-span-2 col-start-2 min-w-0 sm:col-span-1">
+                      <FocusStats sport={squad.sport} position={m.position} focus={m.focus} />
                       {!m.position && <p className="caption-5 text-muted">{averageText(squad.sport, m.average)}</p>}
                     </div>
-                    {!m.ready && <Badge tone="absent">No longer Ready</Badge>}
-                    {draft && changing !== m.playerId && (
-                      <Button size="sm" variant="secondary" aria-label={`Change ${m.playerName}`} onClick={() => startChange(m.playerId)}>
-                        Change
-                      </Button>
-                    )}
                   </div>
                   {draft && changing === m.playerId && (
                     <div className="flex flex-col gap-2 sm:pl-9">

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CaretRight, Lock, PencilSimple, Warning } from "@phosphor-icons/react";
 import { Badge, SportTag, cx } from "@/components/ui";
 import { formatDate } from "@/lib/format";
-import { POSITIONS, SCORE_STATS, SQUAD_SIZE, averageText, focusText } from "@/lib/sportStats";
+import { POSITIONS, SCORE_STATS, SQUAD_SIZE, averageText, focusText, focusValue } from "@/lib/sportStats";
 import type { FocusStat, Sport, Squad, SquadStatus } from "@/types";
 
 export const SquadBadge = ({ status }: { status: SquadStatus }) =>
@@ -58,18 +58,15 @@ export function FocusStats({ sport, position, focus }: { sport: Sport; position?
   if (Object.keys(POSITIONS[sport]).length === 0) return null; // badminton and table tennis have none
   if (!position) return <p className="caption-5 text-muted">No position set</p>;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <Badge>{position}</Badge>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+      <span className="caption-4 text-ink-2">{position}</span>
       {focus.map((f) => (
         <span
           key={f.key}
           data-highlight={f.highlight}
-          className={cx(
-            "rounded-md border px-2 py-0.5 tabular-nums",
-            f.highlight ? "border-primary bg-primary caption-3 text-on-primary" : "border-line caption-4 text-muted"
-          )}
+          className={cx("rounded-md py-0.5", f.highlight ? "bg-hover px-2 caption-3 text-accent-ink" : "caption-5 text-muted")}
         >
-          {focusText(sport, f.key, f.average)}
+          {focusValue(sport, f.key, f.average)}
           {f.highlight && focus.length > 1 && <span className="sr-only"> (strongest)</span>}
         </span>
       ))}

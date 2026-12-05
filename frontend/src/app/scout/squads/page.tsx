@@ -18,7 +18,7 @@ export default function ScoutSquadsPage() {
 
   return (
     <>
-      <PageHeader title="Trial squads" subtitle="The squads the coaches picked, with each player's average match score." />
+      <PageHeader title="Trial squads" subtitle="The squads the coaches picked. Numbers are averages per match." />
 
       {loading ? (
         <ListSkeleton rows={3} />

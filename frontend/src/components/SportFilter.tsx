@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { SPORT_DOT, SPORT_TAB, cx } from "@/components/ui";
 import { SPORTS, type Sport } from "@/types";
@@ -67,8 +67,21 @@ export function SportBar() {
   const { sport, setSport } = useSportFilter();
   const { user } = useAuth();
   const sports = user?.academy.sports ?? [];
-  if (sports.length < 2) return null; // one sport: nothing to choose
   const options: (Sport | "")[] = ["", ...sports];
+
+  // On phones the buttons are one swipeable row: keep the chosen one in view without moving the page.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = row.current;
+    const on = box?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!box || !on) return;
+    const b = box.getBoundingClientRect();
+    const o = on.getBoundingClientRect();
+    const fade = 40; // the right edge of the row fades out on phones
+    if (o.left < b.left || o.right > b.right - fade) box.scrollLeft += o.left - b.left - 8;
+  }, [sport, sports.length]);
+
+  if (sports.length < 2) return null; // one sport: nothing to choose
 
   // A radio group: arrow keys move the choice, as people expect.
   function onKeyDown(e: React.KeyboardEvent) {
@@ -82,8 +95,14 @@ export function SportBar() {
 
   return (
     <div className="mb-6 rounded-2xl border border-line bg-surface p-2">
-      <div role="radiogroup" aria-label="Sport" onKeyDown={onKeyDown} className="flex flex-wrap items-center gap-1">
-        <span aria-hidden className="caption-1 w-full shrink-0 px-2 text-ink-2 sm:w-auto">
+      <div
+        ref={row}
+        role="radiogroup"
+        aria-label="Sport"
+        onKeyDown={onKeyDown}
+        className="flex items-center gap-1 overflow-x-auto p-0.5 pr-10 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] sm:flex-wrap sm:pr-0.5 sm:[mask-image:none]"
+      >
+        <span aria-hidden className="caption-1 hidden shrink-0 px-2 text-ink-2 sm:block">
           Sport
         </span>
         {options.map((s) => {
@@ -98,7 +117,7 @@ export function SportBar() {
               tabIndex={on ? 0 : -1}
               onClick={() => setSport(s)}
               className={cx(
-                "motion-base flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 button-sm",
+                "motion-base flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 button-sm",
                 s ? SPORT_TAB[s][on ? "on" : "off"] : on ? "bg-primary text-on-primary" : "text-ink-2 hover:bg-hover hover:text-ink"
               )}
             >

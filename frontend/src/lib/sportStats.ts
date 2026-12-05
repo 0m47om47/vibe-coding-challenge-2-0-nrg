@@ -66,9 +66,14 @@ export const POSITIONS: Record<Sport, Record<string, string[]>> = {
   "Table Tennis": {},
 };
 
+/** "2.5 wickets", or "No wickets recorded". For tags that sit under a line saying the numbers are per match. */
+export function focusValue(sport: Sport, key: string, average: number | null) {
+  const field = SPORT_STATS[sport].find((f) => f.key === key) ?? { key, label: key };
+  return average === null ? `No ${field.label.toLowerCase()} recorded` : statText(field, average);
+}
+
 /** "2.5 wickets a match", or "No wickets recorded". */
 export function focusText(sport: Sport, key: string, average: number | null) {
-  const field = SPORT_STATS[sport].find((f) => f.key === key) ?? { key, label: key };
-  if (average === null) return `No ${field.label.toLowerCase()} recorded`;
-  return `${statText(field, average)} a match`;
+  const value = focusValue(sport, key, average);
+  return average === null ? value : `${value} a match`;
 }

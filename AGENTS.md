@@ -177,7 +177,7 @@ Optional, one per player, set by the **coach** (when adding a player or editing 
 
 - On squad screens (coach and scout) each player shows the stats of their position as per-match averages. A specialist's one stat is highlighted. **[decision]** An all-rounder shows all of theirs with only the strongest highlighted, strength being their average divided by the best average anyone of that sport has in that stat.
 - **[decision]** Positions never change the order or who is Ready: squads are still ranked by match score.
-- **[decision]** Coach squad screens show only the position's stats for a player with a position (a bowler's runs are not shown); the match score is written out only when no position is set. The scout still sees every member's average match score, as Phase 2 requires. Attendance sits on the right of each ranking row.
+- **[decision]** Coach squad screens show only the position's stats for a player with a position (a bowler's runs are not shown); the match score is written out only when no position is set. The scout still sees every member's average match score, as Phase 2 requires. Attendance sits on the right of each ranking row (on phones at the end of the stats line, as "att."). Position tags leave out "a match": the line above the list says the numbers are per match. While choosing, the Take in / Take out button shows who is in (no In/Out badge), players left out have a tinted row, and Reset shows only after a change. On phones the sport bar is one swipeable row.
 - A match recorded before a stat existed does not count towards that stat's average on squad screens. These position stats are saved with the squad and frozen at lock.
 
 ### Academies, accounts and scout access

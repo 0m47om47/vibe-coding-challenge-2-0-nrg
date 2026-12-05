@@ -7,7 +7,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { useSportFilter } from "@/components/SportFilter";
 import { SportSelect } from "@/components/SportSelect";
 import { FocusStats, ShortNote, SquadRow, rankedBy } from "@/components/Squad";
-import { Badge, Button, Card, EmptyState, ErrorNote, Field, LinkButton, ListSkeleton, PageHeader, inputClass } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, ErrorNote, Field, LinkButton, ListSkeleton, PageHeader, cx, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { pctLabel, todayISO } from "@/lib/format";
 import { SQUAD_SIZE, averageText } from "@/lib/sportStats";
@@ -64,22 +64,21 @@ export default function SquadsPage() {
   const row = (c: SquadCandidate, n: number) => {
     const isIn = chosen.includes(c.playerId);
     return (
-      <li key={c.playerId} className="flex flex-wrap items-center gap-3 border-t border-line p-4 first:border-t-0 sm:px-6">
-        <span className="w-6 shrink-0 text-center title-3 text-muted tabular-nums">{n}</span>
-        <div className="min-w-0 flex-1 basis-44">
-          <p className="truncate title-3 text-ink">{c.playerName}</p>
-          <div className="mt-1 flex flex-col gap-1">
-            <FocusStats sport={p!.sport} position={c.position} focus={c.focus} />
-            {/* With a position, only its own stats are shown: a bowler's runs stay out of the way. */}
-            {!c.position && <p className="caption-5 text-muted">{averageText(p!.sport, c.average)}</p>}
-          </div>
-        </div>
-        <div className="ml-auto flex items-center gap-3">
-          <p className="w-28 text-right caption-5 text-muted tabular-nums">{pctLabel(c.attendancePct)} attendance</p>
-          <span className="flex w-10 justify-center">
-            <Badge tone={isIn ? "present" : "neutral"}>{isIn ? "In" : "Out"}</Badge>
-          </span>
-          {choosing && (
+      <li
+        key={c.playerId}
+        className={cx(
+          "grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-line px-4 py-3 first:border-t-0 sm:px-6",
+          !isIn && "bg-canvas"
+        )}
+      >
+        <span className="row-span-2 self-start pt-1 text-center title-3 text-muted tabular-nums sm:self-center sm:pt-0">{n}</span>
+        <p className={cx("truncate title-3", isIn ? "text-ink" : "text-ink-2")}>{c.playerName}</p>
+        <div className="flex items-center justify-end gap-3 sm:row-span-2 sm:gap-4">
+          <p className="caption-5 text-muted tabular-nums">
+            {pctLabel(c.attendancePct)} <span className="sm:hidden">att.</span>
+            <span className="hidden sm:inline">attendance</span>
+          </p>
+          {choosing ? (
             <Button
               size="sm"
               variant={isIn ? "secondary" : "primary"}
@@ -90,7 +89,15 @@ export default function SquadsPage() {
             >
               {isIn ? "Take out" : "Take in"}
             </Button>
+          ) : (
+            <Badge tone={isIn ? "present" : "neutral"}>{isIn ? "In" : "Out"}</Badge>
           )}
+        </div>
+        {/* Phones: the stats take the full width under the name and button. */}
+        <div className="col-span-2 col-start-2 min-w-0 sm:col-span-1">
+          <FocusStats sport={p!.sport} position={c.position} focus={c.focus} />
+          {/* With a position, only its own stats are shown: a bowler's runs stay out of the way. */}
+          {!c.position && <p className="caption-5 text-muted">{averageText(p!.sport, c.average)}</p>}
         </div>
       </li>
     );
@@ -100,7 +107,7 @@ export default function SquadsPage() {
     <>
       <PageHeader
         title="Trial squads"
-        subtitle="Pick up to five Ready players of one sport for one date. The top five are suggested, and you can change names until you lock the squad."
+        subtitle="Choose up to five Ready players. Names can change until you lock the squad."
       />
 
       <Card className="mb-8">
@@ -134,17 +141,18 @@ export default function SquadsPage() {
               ) : (
                 <>
                   <div className="flex flex-col gap-3 p-4 sm:px-6">
-                    <p className="body-5 text-ink-2">{rankedBy(p.sport)} Only Ready players are listed.</p>
+                    <p className="body-5 text-ink-2">{rankedBy(p.sport)}</p>
                     {choosing && (
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="title-3 text-ink" aria-live="polite">
                           {chosen.length} of {SQUAD_SIZE} taken in
-                          {full && ranked.length > SQUAD_SIZE && <span className="ml-2 caption-5 text-muted">Take someone out to bring in another</span>}
                         </p>
-                        <div className="flex gap-2">
-                          <Button size="sm" variant="ghost" disabled={busy || untouched} onClick={() => setCustom(null)}>
-                            Reset to top {SQUAD_SIZE}
-                          </Button>
+                        <div className="flex gap-1">
+                          {!untouched && (
+                            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setCustom(null)}>
+                              Reset to top {SQUAD_SIZE}
+                            </Button>
+                          )}
                           <Button size="sm" variant="ghost" disabled={busy || chosen.length === 0} onClick={() => setCustom([])}>
                             Clear all
                           </Button>
@@ -170,7 +178,7 @@ export default function SquadsPage() {
                     </div>
                   ) : (
                     <div>
-                      <Button variant="action" busy={busy} disabled={chosen.length === 0} onClick={pick}>
+                      <Button variant="action" className="w-full sm:w-auto" busy={busy} disabled={chosen.length === 0} onClick={pick}>
                         <UsersThree size={18} aria-hidden />
                         {busy
                           ? "Picking"
