@@ -7,12 +7,12 @@ export interface StatField {
 
 // What the coach records per player in a match, for each sport. Same table as backend/src/constants.js (AGENTS.md §4).
 export const SPORT_STATS: Record<Sport, StatField[]> = {
-  Football: [{ key: "goals", label: "Goals" }, { key: "assists", label: "Assists" }],
+  Football: [{ key: "goals", label: "Goals" }, { key: "assists", label: "Assists" }, { key: "tackles", label: "Tackles" }, { key: "saves", label: "Saves" }],
   Cricket: [{ key: "runs", label: "Runs" }, { key: "wickets", label: "Wickets" }, { key: "catches", label: "Catches" }],
   Badminton: [{ key: "gamesWon", label: "Games won" }, { key: "pointsWon", label: "Points won" }],
   Volleyball: [{ key: "points", label: "Points" }, { key: "spikes", label: "Spikes" }, { key: "blocks", label: "Blocks" }, { key: "aces", label: "Aces" }],
   Kabaddi: [{ key: "raidPoints", label: "Raid points" }, { key: "tacklePoints", label: "Tackle points" }],
-  Hockey: [{ key: "goals", label: "Goals" }, { key: "assists", label: "Assists" }],
+  Hockey: [{ key: "goals", label: "Goals" }, { key: "assists", label: "Assists" }, { key: "tackles", label: "Tackles" }, { key: "saves", label: "Saves" }],
   "Table Tennis": [{ key: "gamesWon", label: "Games won" }, { key: "pointsWon", label: "Points won" }],
 };
 
@@ -21,7 +21,7 @@ export type StatLine = Record<string, number>;
 const SINGULAR: Record<string, string> = {
   goals: "goal", assists: "assist", runs: "run", wickets: "wicket", catches: "catch",
   "games won": "game won", "points won": "point won", points: "point", spikes: "spike",
-  blocks: "block", aces: "ace", "raid points": "raid point", "tackle points": "tackle point",
+  blocks: "block", aces: "ace", tackles: "tackle", saves: "save", "raid points": "raid point", "tackle points": "tackle point",
 };
 
 /** "1 goal", "2 goals". */
@@ -54,3 +54,21 @@ export const SCORE_STATS: Record<Sport, { keys: string[]; one: string; many: str
 /** "59.5 runs a match", or "No score". */
 export const averageText = (sport: Sport, average: number | null) =>
   average === null ? "No score" : `${average} ${average === 1 ? SCORE_STATS[sport].one : SCORE_STATS[sport].many} a match`;
+
+// Positions per sport: the stats that matter for each one. Same table as POSITIONS in backend/src/constants.js.
+export const POSITIONS: Record<Sport, Record<string, string[]>> = {
+  Football: { Forward: ["goals"], Midfielder: ["assists"], Defender: ["tackles"], Goalkeeper: ["saves"] },
+  Cricket: { Batsman: ["runs"], Bowler: ["wickets"], "All-rounder": ["runs", "wickets"], Wicketkeeper: ["catches"] },
+  Badminton: {},
+  Volleyball: { Attacker: ["spikes"], Blocker: ["blocks"], Server: ["aces"], "All-rounder": ["points", "spikes", "blocks", "aces"] },
+  Kabaddi: { Raider: ["raidPoints"], Defender: ["tacklePoints"], "All-rounder": ["raidPoints", "tacklePoints"] },
+  Hockey: { Forward: ["goals"], Midfielder: ["assists"], Defender: ["tackles"], Goalkeeper: ["saves"] },
+  "Table Tennis": {},
+};
+
+/** "2.5 wickets a match", or "No wickets recorded". */
+export function focusText(sport: Sport, key: string, average: number | null) {
+  const field = SPORT_STATS[sport].find((f) => f.key === key) ?? { key, label: key };
+  if (average === null) return `No ${field.label.toLowerCase()} recorded`;
+  return `${statText(field, average)} a match`;
+}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowLeft, Lock, Trash } from "@phosphor-icons/react";
-import { ShortNote, SquadBadge, rankedBy } from "@/components/Squad";
+import { FocusStats, ShortNote, SquadBadge, focusSummary, rankedBy } from "@/components/Squad";
 import { Badge, Button, Card, ErrorNote, ListSkeleton, PageHeader, cx, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -60,7 +60,7 @@ export default function SquadPage() {
       <option value="">Choose a Ready player</option>
       {squad.available.map((c) => (
         <option key={c.playerId} value={c.playerId}>
-          {c.playerName} ({averageText(squad.sport, c.average)})
+          {c.playerName} ({focusSummary(squad.sport, c.position, c.focus, c.average)})
         </option>
       ))}
     </>
@@ -108,7 +108,10 @@ export default function SquadPage() {
                       <Link href={`/coach/players/${m.playerId}`} className="block truncate title-3 text-ink hover:text-accent-ink">
                         {m.playerName}
                       </Link>
-                      <p className="caption-5 text-muted">{averageText(squad.sport, m.average)}</p>
+                      <div className="my-1">
+                        <FocusStats sport={squad.sport} position={m.position} focus={m.focus} />
+                      </div>
+                      {!m.position && <p className="caption-5 text-muted">{averageText(squad.sport, m.average)}</p>}
                     </div>
                     {!m.ready && <Badge tone="absent">No longer Ready</Badge>}
                     {draft && changing !== m.playerId && (
@@ -161,7 +164,7 @@ export default function SquadPage() {
 
           {draft && squad.available.length > 0 && (
             <p className="mt-3 body-5 text-ink-2">
-              Ready but out: {squad.available.map((c) => `${c.playerName} (${averageText(squad.sport, c.average)})`).join(", ")}.
+              Ready but out: {squad.available.map((c) => `${c.playerName} (${focusSummary(squad.sport, c.position, c.focus, c.average)})`).join("; ")}.
             </p>
           )}
 

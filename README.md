@@ -30,7 +30,7 @@ Built for Vibe Coding Challenge 2.0 by team **NRG**. The brief asked for a desk 
 - Runs practice sessions: **Open**, mark each player **Present** or **Absent**, then **Close**. A closed session is locked
 - Records matches (date, sport, opponent) with each player's numbers for that sport, such as runs and wickets for cricket. Only players marked present that day can go on the sheet. A closed session has a button that opens the match form already set to that session's date and sport
 - Sees the **Ready board**: attendance, matches played and Ready status for every player
-- Picks a **trial squad** of 5 for one sport on one date from Ready players, ranked by average match score. The top 5 are suggested and any of them can be swapped before the squad is created or while it is a draft; then the coach locks it
+- Picks a **trial squad** of 5 for one sport on one date from Ready players, ranked by average match score, with each player's position and the stat that matters for it (a bowler's wickets, a batsman's runs, an all-rounder's strongest). The top 5 are suggested and any of them can be swapped before the squad is created or while it is a draft; then the coach locks it
 - Manages players, scouts and other coaches in **Profiles**, and the academy's name, town and sports in **Academy settings**
 
 **Scout**
@@ -82,6 +82,7 @@ All visibility rules live in the backend. The frontend hides things too, but cal
 
 ### Beyond the brief
 
+- **Player positions** per sport (cricket, football, hockey, volleyball, kabaddi). Squad screens highlight the stat that matters for each; ranking and Ready are unaffected.
 - **Many academies.** Anyone can register an academy (name, town, the sports it runs, the first coach). Every player, session, match and account belongs to one academy, and every query is scoped to it. Another academy's records answer 404.
 - **Seven sports with their own stats**: Football, Cricket, Badminton, Volleyball, Kabaddi, Hockey and Table Tennis.
 - **Player profiles**: a performance radar against the academy's best, attendance over time, match-by-match charts and streaks, all computed from recorded data. Nothing is invented.

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scoreTotals, pickSquad } from "../src/services/squad.js";
-import { SPORTS, SCORE_STATS, SPORT_STATS } from "../src/constants.js";
+import { scoreTotals, pickSquad, focusStats, statAverages } from "../src/services/squad.js";
+import { SPORTS, SCORE_STATS, SPORT_STATS, POSITIONS } from "../src/constants.js";
 
 const player = (id, ready = true, extra = {}) => ({ id, name: id, sport: "Cricket", ready, attendancePct: 100, ...extra });
 const match = (runs) => ({ scores: Object.entries(runs).map(([p, r]) => ({ player: p, stats: { runs: r, wickets: 9 } })) });
@@ -51,4 +51,31 @@ test("a player with no score comes last, even behind an average of 0", () => {
 test("a player already in a squad that date is not picked", () => {
   const { picks } = pickSquad("Cricket", [player("a"), player("b")], [], new Set(["a"]));
   assert.deepEqual(names(picks), ["b"]);
+});
+
+test("positions: every listed stat is one the sport records", () => {
+  for (const s of SPORTS) {
+    for (const [name, keys] of Object.entries(POSITIONS[s])) {
+      for (const k of keys) assert.ok(SPORT_STATS[s].some((f) => f.key === k), `${s} ${name} ${k}`);
+    }
+  }
+});
+
+test("positions: a specialist gets their own stat, highlighted", () => {
+  assert.deepEqual(focusStats("Cricket", "Bowler", { runs: 15, wickets: 2.5 }, { runs: 60, wickets: 2.5 }), [{ key: "wickets", average: 2.5, highlight: true }]);
+  assert.deepEqual(focusStats("Cricket", undefined, { runs: 15 }), []);
+});
+
+test("positions: an all-rounder has only the strongest stat highlighted, against the best in the sport", () => {
+  const best = { runs: 60, wickets: 2.5 };
+  const lit = (averages) => focusStats("Cricket", "All-rounder", averages, best).map((s) => [s.key, s.highlight]);
+  assert.deepEqual(lit({ runs: 40, wickets: 0.5 }), [["runs", true], ["wickets", false]]);
+  assert.deepEqual(lit({ runs: 32, wickets: 1.5 }), [["runs", false], ["wickets", true]]); // 1.5 of 2.5 beats 32 of 60
+  assert.deepEqual(lit({ runs: 0, wickets: 0 }), [["runs", false], ["wickets", false]]);
+});
+
+test("positions: a match recorded before a stat existed does not count as zero", () => {
+  const averages = statAverages("Football", [{ scores: [{ player: "d", stats: { goals: 1 } }] }, { scores: [{ player: "d", stats: { goals: 0, tackles: 4, saves: 0 } }] }]);
+  assert.equal(averages.get("d").tackles, 4);
+  assert.equal(averages.get("d").goals, 0.5);
 });

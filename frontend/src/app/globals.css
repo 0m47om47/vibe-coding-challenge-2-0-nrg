@@ -3,7 +3,7 @@
 /*
   Onthi design system (DESIGN.md): playful and energetic, with a light #F7F7FD canvas, indigo #6366F1 as the
   brand accent, slate text, Be Vietnam Pro at weight 600 for headings, 12px controls and 16px cards, soft
-  no coloured shadows or gradients, indigo as the single accent, lime for Ready only, and a small sport colour dot as the one signature detail. About
+  no coloured shadows or gradients, indigo as the single accent, lime for Ready only, and one bright colour per sport as the signature detail. About
   70% of the screen is light and 30% dark (sidebar, profile banner, KPI tiles), using the dark theme values
   from the same DESIGN.md (#0C0C13 bg, #1B1B21 surface, #7678F3 accent). Colour names stay semantic
   (text-ink, bg-primary, bg-dark, bg-alert). Shades the DESIGN.md does not list are derived and marked.
@@ -38,13 +38,14 @@
   --color-go: #58cc02;            /* DESIGN.md lime green: Ready tags and action buttons */
   --color-link: #6d28d9;          /* DESIGN.md link purple */
 
-  /* DESIGN.md decorative accents, one per sport (the file says they are for category distinction) */
-  --color-sport-sky: #0369a1;     /* accent-1 */
-  --color-sport-purple: #7c3aed;  /* accent-2 */
-  --color-sport-yellow: #fde68a;  /* accent-5 */
-  --color-sport-peach: #fed7aa;   /* accent-6 */
-  --color-sport-lilac: #ede9fe;   /* neutral-2 */
-
+  /* One bright colour per sport, for the sport bar and the sport dot. Chosen to be vivid and easy to tell apart. */
+  --color-sport-football: #22c55e;     /* green */
+  --color-sport-cricket: #2563eb;      /* blue */
+  --color-sport-badminton: #9333ea;    /* purple */
+  --color-sport-volleyball: #facc15;   /* yellow */
+  --color-sport-kabaddi: #dc2626;      /* red */
+  --color-sport-hockey: #f97316;       /* orange */
+  --color-sport-table-tennis: #db2777; /* pink */
 
   --ease-brand: cubic-bezier(0.22, 1, 0.36, 1);
 }

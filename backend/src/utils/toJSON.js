@@ -3,6 +3,7 @@ const idOf = (v) => String(v?._id ?? v);
 
 // Optional profile fields are left out entirely when they are not set.
 export const profileJSON = (p) => ({
+  ...(p.position ? { position: p.position } : {}),
   ...(p.photoUrl ? { photoUrl: p.photoUrl } : {}),
   ...(p.heightCm != null ? { heightCm: p.heightCm } : {}),
   ...(p.weightKg != null ? { weightKg: p.weightKg } : {}),

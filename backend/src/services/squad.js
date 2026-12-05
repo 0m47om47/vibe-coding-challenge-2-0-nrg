@@ -1,4 +1,4 @@
-import { SCORE_STATS, SQUAD_SIZE } from "../constants.js";
+import { POSITIONS, SCORE_STATS, SPORT_STATS, SQUAD_SIZE } from "../constants.js";
 
 // Pure ranking for trial squads (AGENTS.md §3). It only READS `ready`, worked out in stats.js; a score never changes it.
 
@@ -25,6 +25,43 @@ export function scoreTotals(sport, matches) {
 
 export const averageOf = (row) => (row ? Math.round((row.total / row.played) * 100) / 100 : null);
 
+const round = (n) => Math.round(n * 100) / 100;
+
+/** Map playerId -> { statKey: per-match average }, over the matches that recorded that stat. */
+export function statAverages(sport, matches) {
+  const sums = new Map();
+  for (const m of matches) {
+    for (const e of m.scores) {
+      const id = String(e.player);
+      const row = sums.get(id) ?? {};
+      for (const { key } of SPORT_STATS[sport]) {
+        if (typeof e.stats?.[key] !== "number") continue;
+        row[key] ??= { total: 0, played: 0 };
+        row[key].total += e.stats[key];
+        row[key].played++;
+      }
+      sums.set(id, row);
+    }
+  }
+  return new Map([...sums].map(([id, row]) => [id, Object.fromEntries(Object.entries(row).map(([k, v]) => [k, round(v.total / v.played)]))]));
+}
+
+/**
+ * The stats that matter for a position, as [{ key, average, highlight }]. One stat: highlighted. Several (an
+ * all-round position): only the strongest is, measured against the best average anyone of the sport has in it,
+ * so runs and wickets can be compared. Nothing is highlighted when there is nothing above zero.
+ */
+export function focusStats(sport, position, averages = {}, best = {}) {
+  const keys = POSITIONS[sport]?.[position] ?? [];
+  const stats = keys.map((key) => ({ key, average: averages[key] ?? null, highlight: keys.length === 1 }));
+  if (keys.length > 1) {
+    const strength = (s) => (s.average > 0 && best[s.key] > 0 ? s.average / best[s.key] : 0);
+    const top = stats.reduce((a, b) => (strength(b) > strength(a) ? b : a));
+    if (strength(top) > 0) top.highlight = true;
+  }
+  return stats;
+}
+
 // Higher average first, no score last. Ties: better attendance, then name.
 export function compareCandidates(a, b) {
   if (a.average !== b.average) {
@@ -38,9 +75,12 @@ export function compareCandidates(a, b) {
 /** Every player of the sport with their average, best first. `players` are computeStats rows. */
 export function withAverages(sport, players, matches) {
   const totals = scoreTotals(sport, matches);
+  const averages = statAverages(sport, matches);
+  const best = {};
+  for (const row of averages.values()) for (const [k, v] of Object.entries(row)) best[k] = Math.max(best[k] ?? 0, v);
   return players
     .filter((p) => p.sport === sport)
-    .map((p) => ({ ...p, average: averageOf(totals.get(p.id)) }))
+    .map((p) => ({ ...p, average: averageOf(totals.get(p.id)), focus: focusStats(sport, p.position, averages.get(p.id), best) }))
     .sort(compareCandidates);
 }
 

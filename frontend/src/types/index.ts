@@ -41,6 +41,7 @@ export interface Player {
   name: string;
   age: number;
   sport: Sport;
+  position?: string; // one of POSITIONS[sport] in lib/sportStats.ts, set by the coach. Absent when not set
   photoUrl?: string; // https Cloudinary URL, or a data URL in mock mode. Absent when no photo
   heightCm?: number; // whole number, 50 to 250. Absent when not set
   weightKg?: number; // whole number, 10 to 250. Absent when not set
@@ -49,6 +50,7 @@ export interface Player {
 
 // Sent to PATCH /api/players/:id. Every field is optional. null clears the value.
 export interface PlayerProfileUpdate {
+  position?: string | null; // coach only
   photoUrl?: string | null;
   heightCm?: number | null;
   weightKg?: number | null;
@@ -131,9 +133,18 @@ export interface Squad {
   members: SquadMember[]; // best average first
 }
 
+// A stat that matters for a player's position. highlight marks the one to read first.
+export interface FocusStat {
+  key: string;
+  average: number | null; // per match. null = never recorded
+  highlight: boolean;
+}
+
 export interface SquadMember {
   playerId: string;
   playerName: string;
+  position?: string;
+  focus: FocusStat[]; // empty when no position is set
   average: number | null; // average match score when the squad was last saved (frozen once locked). null = no score
   ready: boolean; // Ready now
 }
@@ -142,6 +153,8 @@ export interface SquadMember {
 export interface SquadCandidate {
   playerId: string;
   playerName: string;
+  position?: string;
+  focus: FocusStat[];
   average: number | null;
   attendancePct: number;
   matchesPlayed: number;

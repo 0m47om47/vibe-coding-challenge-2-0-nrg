@@ -1,5 +1,6 @@
 import { useAuth } from "@/components/AuthProvider";
-import { inputClass } from "@/components/ui";
+import { Field, inputClass } from "@/components/ui";
+import { POSITIONS } from "@/lib/sportStats";
 import { SPORTS, type Sport } from "@/types";
 
 export function SportSelect<T extends Sport | "">({
@@ -35,5 +36,23 @@ export function SportSelect<T extends Sport | "">({
         </option>
       ))}
     </select>
+  );
+}
+
+/** The positions of one sport, with "Not set". Renders nothing for a sport without positions. */
+export function PositionField({ sport, value, onChange }: { sport: Sport; value: string; onChange: (v: string) => void }) {
+  const names = Object.keys(POSITIONS[sport]);
+  if (names.length === 0) return null;
+  return (
+    <Field label="Position">
+      <select className={inputClass} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Not set</option>
+        {names.map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+    </Field>
   );
 }

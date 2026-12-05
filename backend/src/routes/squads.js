@@ -36,6 +36,8 @@ async function takenOn(academyId, date, exceptId) {
 const candidateJSON = (p) => ({
   playerId: p.id,
   playerName: p.name,
+  ...(p.position ? { position: p.position } : {}),
+  focus: p.focus,
   average: p.average,
   attendancePct: p.attendancePct,
   matchesPlayed: p.matchesPlayed,
@@ -65,7 +67,7 @@ function assertChoice(v) {
 
 // The averages to save on a squad: its members, and everyone else in the sport.
 function snapshot(ranked, memberIds) {
-  const entry = (p) => ({ player: p.id, average: p.average });
+  const entry = (p) => ({ player: p.id, average: p.average, position: p.position, focus: p.focus });
   return {
     members: ranked.filter((p) => memberIds.has(p.id)).map(entry),
     others: ranked.filter((p) => !memberIds.has(p.id)).map(entry),
@@ -78,11 +80,12 @@ function squadJSON(squad, players, role) {
   const members = squad.members
     .flatMap((m) => {
       const p = byId.get(String(m.player));
-      return p ? [{ ...p, average: m.average ?? null }] : [];
+      const focus = (m.focus ?? []).map(({ key, average, highlight }) => ({ key, average: average ?? null, highlight }));
+      return p ? [{ ...p, average: m.average ?? null, position: m.position, focus }] : [];
     })
     .filter((p) => role !== "scout" || p.ready)
     .sort(compareCandidates)
-    .map((p) => ({ playerId: p.id, playerName: p.name, average: p.average, ready: p.ready }));
+    .map((p) => ({ playerId: p.id, playerName: p.name, ...(p.position ? { position: p.position } : {}), focus: p.focus, average: p.average, ready: p.ready }));
   return {
     id: String(squad._id),
     date: squad.date,

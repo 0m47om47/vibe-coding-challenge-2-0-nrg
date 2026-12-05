@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { UsersThree } from "@phosphor-icons/react";
 import { useSportFilter } from "@/components/SportFilter";
-import { ShortNote, SquadBadge } from "@/components/Squad";
+import { FocusStats, ShortNote, SquadBadge, tagsShowScore } from "@/components/Squad";
 import { Card, EmptyState, ErrorNote, ListSkeleton, PageHeader, SportTag } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -50,10 +50,13 @@ export default function ScoutSquadsPage() {
                 {s.members.map((m, i) => (
                   <li key={m.playerId} className="flex items-center gap-3 border-t border-line p-4 first:border-t-0">
                     <span className="w-6 shrink-0 text-center title-3 text-muted tabular-nums">{i + 1}</span>
-                    <Link href={`/scout/players/${m.playerId}`} className="min-w-0 flex-1 truncate title-3 text-ink hover:text-accent-ink">
-                      {m.playerName}
-                    </Link>
-                    <span className="max-w-[50%] text-right body-5 text-ink-2 tabular-nums">{averageText(s.sport, m.average)}</span>
+                    <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+                      <Link href={`/scout/players/${m.playerId}`} className="max-w-full truncate title-3 text-ink hover:text-accent-ink">
+                        {m.playerName}
+                      </Link>
+                      <FocusStats sport={s.sport} position={m.position} focus={m.focus} />
+                    </div>
+                    {!tagsShowScore(s.sport, m.focus) && <span className="max-w-[40%] text-right body-5 text-ink-2 tabular-nums">{averageText(s.sport, m.average)}</span>}
                   </li>
                 ))}
               </ol>

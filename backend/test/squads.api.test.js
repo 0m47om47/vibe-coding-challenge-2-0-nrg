@@ -155,6 +155,26 @@ test("the coach can choose the names instead of taking the top five", async () =
   await ok(await coach("DELETE", `/squads/${squad.id}`));
 });
 
+test("positions: the coach sets them, and the squad shows the stat that matters, without changing the order", async () => {
+  await ok(await coach("PATCH", `/players/${id.A}`, { position: "Batsman" }));
+  await ok(await coach("PATCH", `/players/${id.B}`, { position: "Bowler" }));
+  assert.equal((await coach("PATCH", `/players/${id.A}`, { position: "Goalkeeper" })).status, 400);
+  const me = await as("p_a");
+  assert.equal((await me("PATCH", `/players/${id.A}`, { position: "Bowler" })).status, 403);
+
+  const date = "2026-11-25";
+  const { preview } = await ok(await coach("GET", `/squads/preview?sport=Cricket&date=${date}`));
+  assert.deepEqual(preview.picks.map((p) => p.playerName), ["A", "B", "C", "D", "E"]); // still by average runs
+  assert.deepEqual(preview.picks[0].focus, [{ key: "runs", average: 60, highlight: true }]);
+  assert.deepEqual(preview.picks[1].focus, [{ key: "wickets", average: 0, highlight: true }]);
+  assert.deepEqual(preview.picks[2].focus, []); // no position set
+
+  const { squad } = await ok(await coach("POST", "/squads", { sport: "Cricket", date }), 201);
+  assert.equal(squad.members[1].position, "Bowler");
+  assert.deepEqual(squad.members[1].focus, [{ key: "wickets", average: 0, highlight: true }]);
+  await ok(await coach("DELETE", `/squads/${squad.id}`));
+});
+
 test("a name can be changed while the squad is a draft, only for a Ready player of the sport", async () => {
   assert.equal((await coach("PATCH", `/squads/${cricket}`, { out: id.E, in: id.Z })).status, 400); // not Ready
   assert.equal((await coach("PATCH", `/squads/${cricket}`, { out: id.E, in: id.V1 })).status, 400); // other sport

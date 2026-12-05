@@ -74,7 +74,10 @@ export function PlayerTable({ players, onSelect }: { players: PlayerStats[]; onS
                     </div>
                   </div>
                 </th>
-                <td className="px-4 py-3"><SportTag sport={p.sport} /></td>
+                <td className="px-4 py-3">
+                  <SportTag sport={p.sport} />
+                  {p.position && <p className="caption-5 text-muted">{p.position}</p>}
+                </td>
                 <td className="w-56 px-4 py-3">
                   <div className="mb-1 flex items-baseline justify-between gap-2">
                     <span className="body-4 text-ink">{pctLabel(p.attendancePct)}</span>
@@ -114,7 +117,7 @@ export function PlayerTable({ players, onSelect }: { players: PlayerStats[]; onS
                     {p.name}
                   </button>
                   <p className="caption-5 text-muted">
-                    {p.sport}, age {p.age}
+                    {p.sport}{p.position ? `, ${p.position}` : ""}, age {p.age}
                   </p>
                 </div>
               </div>

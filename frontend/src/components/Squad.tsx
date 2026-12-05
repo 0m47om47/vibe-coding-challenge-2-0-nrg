@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { CaretRight, Lock, PencilSimple, Warning } from "@phosphor-icons/react";
-import { Badge, SportTag } from "@/components/ui";
+import { Badge, SportTag, cx } from "@/components/ui";
 import { formatDate } from "@/lib/format";
-import { SCORE_STATS, SQUAD_SIZE } from "@/lib/sportStats";
-import type { Sport, Squad, SquadStatus } from "@/types";
+import { POSITIONS, SCORE_STATS, SQUAD_SIZE, averageText, focusText } from "@/lib/sportStats";
+import type { FocusStat, Sport, Squad, SquadStatus } from "@/types";
 
 export const SquadBadge = ({ status }: { status: SquadStatus }) =>
   status === "draft" ? (
@@ -51,4 +51,40 @@ export function SquadRow({ squad, href }: { squad: Squad; href: string }) {
       </div>
     </Link>
   );
+}
+
+/** A player's position and the stats that matter for it. The one to read first is filled in; the others stay plain. */
+export function FocusStats({ sport, position, focus }: { sport: Sport; position?: string; focus: FocusStat[] }) {
+  if (Object.keys(POSITIONS[sport]).length === 0) return null; // badminton and table tennis have none
+  if (!position) return <p className="caption-5 text-muted">No position set</p>;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Badge>{position}</Badge>
+      {focus.map((f) => (
+        <span
+          key={f.key}
+          data-highlight={f.highlight}
+          className={cx(
+            "rounded-md border px-2 py-0.5 tabular-nums",
+            f.highlight ? "border-primary bg-primary caption-3 text-on-primary" : "border-line caption-4 text-muted"
+          )}
+        >
+          {focusText(sport, f.key, f.average)}
+          {f.highlight && focus.length > 1 && <span className="sr-only"> (strongest)</span>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** "Bowler, 2.5 wickets a match", for places that only take text, such as a menu option. */
+export function focusSummary(sport: Sport, position: string | undefined, focus: FocusStat[], average: number | null) {
+  const top = focus.find((f) => f.highlight) ?? focus[0];
+  return top ? `${position}, ${focusText(sport, top.key, top.average)}` : averageText(sport, average);
+}
+
+/** True when the position tags already show the match score, so it is not written twice. */
+export function tagsShowScore(sport: Sport, focus: FocusStat[]) {
+  const keys = SCORE_STATS[sport].keys;
+  return keys.length === 1 && focus.some((f) => f.key === keys[0]);
 }

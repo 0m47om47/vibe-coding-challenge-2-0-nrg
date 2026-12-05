@@ -1,11 +1,19 @@
 import mongoose from "mongoose";
 import { SPORTS, SQUAD_STATUSES } from "../constants.js";
 
-// A player's average as it was when the squad was last saved. null means no score.
+// A position stat, as saved with the squad.
+const focusSchema = new mongoose.Schema(
+  { key: String, average: { type: Number, default: null }, highlight: Boolean },
+  { _id: false }
+);
+
+// A player's average, position and position stats as they were when the squad was last saved. null means no score.
 const entrySchema = new mongoose.Schema(
   {
     player: { type: mongoose.Schema.Types.ObjectId, ref: "Player", required: true },
     average: { type: Number, default: null },
+    position: { type: String },
+    focus: { type: [focusSchema], default: [] },
   },
   { _id: false }
 );

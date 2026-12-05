@@ -6,7 +6,7 @@ import { UsersThree } from "@phosphor-icons/react";
 import { useAuth } from "@/components/AuthProvider";
 import { useSportFilter } from "@/components/SportFilter";
 import { SportSelect } from "@/components/SportSelect";
-import { ShortNote, SquadRow, rankedBy } from "@/components/Squad";
+import { FocusStats, ShortNote, SquadRow, rankedBy } from "@/components/Squad";
 import { Badge, Button, Card, EmptyState, ErrorNote, Field, LinkButton, ListSkeleton, PageHeader, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { pctLabel, todayISO } from "@/lib/format";
@@ -64,27 +64,34 @@ export default function SquadsPage() {
   const row = (c: SquadCandidate, n: number) => {
     const isIn = chosen.includes(c.playerId);
     return (
-      <li key={c.playerId} className="flex items-center gap-3 border-t border-line p-4 first:border-t-0 sm:px-6">
+      <li key={c.playerId} className="flex flex-wrap items-center gap-3 border-t border-line p-4 first:border-t-0 sm:px-6">
         <span className="w-6 shrink-0 text-center title-3 text-muted tabular-nums">{n}</span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-44">
           <p className="truncate title-3 text-ink">{c.playerName}</p>
-          <p className="caption-5 text-muted">
-            {averageText(p!.sport, c.average)}, {pctLabel(c.attendancePct)} attendance
-          </p>
+          <div className="mt-1 flex flex-col gap-1">
+            <FocusStats sport={p!.sport} position={c.position} focus={c.focus} />
+            {/* With a position, only its own stats are shown: a bowler's runs stay out of the way. */}
+            {!c.position && <p className="caption-5 text-muted">{averageText(p!.sport, c.average)}</p>}
+          </div>
         </div>
-        <Badge tone={isIn ? "present" : "neutral"}>{isIn ? "In" : "Out"}</Badge>
-        {choosing && (
-          <Button
-            size="sm"
-            variant={isIn ? "secondary" : "primary"}
-            className="w-24 shrink-0"
-            aria-label={isIn ? `Take ${c.playerName} out` : `Take ${c.playerName} in`}
-            disabled={busy || (!isIn && full)}
-            onClick={() => toggle(c.playerId)}
-          >
-            {isIn ? "Take out" : "Take in"}
-          </Button>
-        )}
+        <div className="ml-auto flex items-center gap-3">
+          <p className="w-28 text-right caption-5 text-muted tabular-nums">{pctLabel(c.attendancePct)} attendance</p>
+          <span className="flex w-10 justify-center">
+            <Badge tone={isIn ? "present" : "neutral"}>{isIn ? "In" : "Out"}</Badge>
+          </span>
+          {choosing && (
+            <Button
+              size="sm"
+              variant={isIn ? "secondary" : "primary"}
+              className="w-24 shrink-0"
+              aria-label={isIn ? `Take ${c.playerName} out` : `Take ${c.playerName} in`}
+              disabled={busy || (!isIn && full)}
+              onClick={() => toggle(c.playerId)}
+            >
+              {isIn ? "Take out" : "Take in"}
+            </Button>
+          )}
+        </div>
       </li>
     );
   };

@@ -1,6 +1,6 @@
 // Demo mode for the trial squad routes: the same rules as backend/src/routes/squads.js and services/squad.js.
-import { SCORE_STATS, SQUAD_SIZE } from "@/lib/sportStats";
-import { SPORTS, type PlayerStats, type Squad, type SquadCandidate, type SquadDetail, type Sport } from "@/types";
+import { POSITIONS, SCORE_STATS, SPORT_STATS, SQUAD_SIZE } from "@/lib/sportStats";
+import { SPORTS, type FocusStat, type PlayerStats, type Squad, type SquadCandidate, type SquadDetail, type Sport } from "@/types";
 import type { MockAcademy, MockDb, MockPlayer, MockSquad, MockUser } from "./data";
 import type { MockResponse } from "./server";
 
@@ -18,7 +18,7 @@ interface Context {
   save: () => void;
 }
 
-type Ranked = PlayerStats & { average: number | null };
+type Ranked = PlayerStats & { average: number | null; focus: FocusStat[] };
 
 const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
 const fail = (status: number, error: string): MockResponse => ({ status, body: { error } });
@@ -34,11 +34,39 @@ const compare = (a: Ranked, b: Ranked) => {
   return b.attendancePct - a.attendancePct || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 };
 
+// Per-match average of every stat of the sport for one player. A stat never recorded is left out.
+function statAverages(c: Context, sport: Sport, playerId: string) {
+  const out: Record<string, number> = {};
+  for (const { key } of SPORT_STATS[sport]) {
+    const values = c.d.matches.flatMap((m) => {
+      const v = m.sport === sport ? m.scores.find((x) => x.playerId === playerId)?.stats[key] : undefined;
+      return typeof v === "number" ? [v] : [];
+    });
+    if (values.length) out[key] = Math.round((values.reduce((a, v) => a + v, 0) / values.length) * 100) / 100;
+  }
+  return out;
+}
+
+// The stats that matter for the position. An all-round position highlights only the strongest, against the sport's best.
+function focusStats(sport: Sport, position: string | undefined, mine: Record<string, number>, best: Record<string, number>): FocusStat[] {
+  const keys = (position && POSITIONS[sport][position]) || [];
+  const stats: FocusStat[] = keys.map((key) => ({ key, average: mine[key] ?? null, highlight: keys.length === 1 }));
+  if (keys.length > 1) {
+    const strength = (s: FocusStat) => (s.average && best[s.key] > 0 ? s.average / best[s.key] : 0);
+    const top = stats.reduce((a, b) => (strength(b) > strength(a) ? b : a));
+    if (strength(top) > 0) top.highlight = true;
+  }
+  return stats;
+}
+
 // Every player of the sport with their average match score, best first.
 function ranking(c: Context, sport: Sport): Ranked[] {
   const keys = SCORE_STATS[sport].keys;
-  return c.d.players
-    .filter((p) => p.sport === sport)
+  const players = c.d.players.filter((p) => p.sport === sport);
+  const averages = new Map(players.map((p) => [p.id, statAverages(c, sport, p.id)]));
+  const best: Record<string, number> = {};
+  for (const row of averages.values()) for (const [k, v] of Object.entries(row)) best[k] = Math.max(best[k] ?? 0, v);
+  return players
     .map((p) => {
       let total = 0;
       let played = 0;
@@ -50,7 +78,8 @@ function ranking(c: Context, sport: Sport): Ranked[] {
         total += recorded.reduce((n, k) => n + stats[k], 0);
         played++;
       }
-      return { ...c.stats(p), average: played ? Math.round((total / played) * 100) / 100 : null };
+      const focus = focusStats(sport, p.position, averages.get(p.id)!, best);
+      return { ...c.stats(p), average: played ? Math.round((total / played) * 100) / 100 : null, focus };
     })
     .sort(compare);
 }
@@ -62,13 +91,15 @@ const takenOn = (c: Context, date: string, exceptId?: string) =>
 const candidate = (p: Ranked): SquadCandidate => ({
   playerId: p.id,
   playerName: p.name,
+  position: p.position,
+  focus: p.focus,
   average: p.average,
   attendancePct: p.attendancePct,
   matchesPlayed: p.matchesPlayed,
 });
 
 function snapshot(ranked: Ranked[], ids: Set<string>) {
-  const entry = (p: Ranked) => ({ playerId: p.id, average: p.average });
+  const entry = (p: Ranked) => ({ playerId: p.id, average: p.average, position: p.position, focus: p.focus });
   return { members: ranked.filter((p) => ids.has(p.id)).map(entry), others: ranked.filter((p) => !ids.has(p.id)).map(entry) };
 }
 
@@ -76,11 +107,11 @@ function squadOut(c: Context, s: MockSquad): Squad {
   const members = s.members
     .flatMap((m) => {
       const p = c.d.players.find((x) => x.id === m.playerId);
-      return p ? [{ ...c.stats(p), average: m.average }] : [];
+      return p ? [{ ...c.stats(p), average: m.average, position: m.position, focus: m.focus ?? [] }] : [];
     })
     .filter((p) => c.me.role !== "scout" || p.ready)
     .sort(compare)
-    .map((p) => ({ playerId: p.id, playerName: p.name, average: p.average, ready: p.ready }));
+    .map((p) => ({ playerId: p.id, playerName: p.name, position: p.position, focus: p.focus, average: p.average, ready: p.ready }));
   return { id: s.id, date: s.date, sport: s.sport, status: s.status, short: members.length < SQUAD_SIZE, members };
 }
 

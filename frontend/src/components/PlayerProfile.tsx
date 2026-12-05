@@ -183,6 +183,7 @@ function ProfileHeader({
           <h1 className="heading-5 sm:heading-4 break-words text-on-dark">{player.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 body-5 text-on-dark/80">
             <SportTag sport={player.sport} onDark />
+            {player.position && <span>{player.position}</span>}
             {player.nationality && <span>{player.nationality}</span>}
             <ReadyBadge ready={player.ready} />
           </p>

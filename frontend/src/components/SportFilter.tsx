@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
-import { SPORT_DOT, cx } from "@/components/ui";
+import { SPORT_DOT, SPORT_TAB, cx } from "@/components/ui";
 import { SPORTS, type Sport } from "@/types";
 
 const KEY = "academy-sport-filter";
@@ -99,10 +99,10 @@ export function SportBar() {
               onClick={() => setSport(s)}
               className={cx(
                 "motion-base flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 button-sm",
-                on ? "bg-primary text-on-primary" : "text-ink-2 hover:bg-hover hover:text-ink"
+                s ? SPORT_TAB[s][on ? "on" : "off"] : on ? "bg-primary text-on-primary" : "text-ink-2 hover:bg-hover hover:text-ink"
               )}
             >
-              {s && <span aria-hidden className={cx("size-2 rounded-full ring-1 ring-ink/15", SPORT_DOT[s])} />}
+              {s && <span aria-hidden className={cx("size-2.5 rounded-full", on ? "bg-current" : SPORT_DOT[s])} />}
               {s || "All sports"}
             </button>
           );

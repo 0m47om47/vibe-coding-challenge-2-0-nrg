@@ -1,7 +1,7 @@
 // In browser stand in for the backend API (AGENTS.md §5). Same routes, same rules, same error shapes.
 // State lives in localStorage so a refresh keeps the demo data. Clear it with: localStorage.clear()
 import { SPORTS } from "@/types";
-import { SPORT_STATS } from "@/lib/sportStats";
+import { POSITIONS, SPORT_STATS } from "@/lib/sportStats";
 import type { AcademySummary, Mark, Player, PlayerStats, PracticeSession, Match, SessionUser, Sport } from "@/types";
 import { squadRequest } from "./squads";
 import { seedDb, type MockAcademy, type MockDb, type MockPlayer, type MockSession, type MockMatch, type MockUser } from "./data";
@@ -11,7 +11,7 @@ export interface MockResponse {
   body: unknown;
 }
 
-const DB_KEY = "academy-mock-db-v6";
+const DB_KEY = "academy-mock-db-v7";
 const USER_KEY = "academy-mock-user";
 
 const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
@@ -138,6 +138,12 @@ const BAD_DATE = fail(400, "date must be a real date in YYYY-MM-DD format.");
 const BAD_SPORT = fail(400, `sport must be one of: ${SPORTS.join(", ")}.`);
 
 type Body = Record<string, unknown>;
+
+function badPosition(sport: Sport, v: unknown): MockResponse | null {
+  const names = Object.keys(POSITIONS[sport]);
+  if (names.length === 0) return fail(400, `${sport} has no positions.`);
+  return names.includes(v as string) ? null : fail(400, `position for ${sport} must be one of: ${names.join(", ")}.`);
+}
 
 export async function mockRequest(method: string, path: string, body?: unknown): Promise<MockResponse> {
   await new Promise((r) => setTimeout(r, 150)); // feel like a network call
@@ -374,6 +380,17 @@ export async function mockRequest(method: string, path: string, body?: unknown):
 
       const set: Partial<Record<"photoUrl" | "heightCm" | "weightKg" | "nationality", string | number>> = {};
       const clear: ("photoUrl" | "heightCm" | "weightKg" | "nationality")[] = [];
+      let unsetPosition = false;
+      let newPosition: string | undefined;
+      if (b.position !== undefined) {
+        if (me.role !== "coach") return fail(403, "Only the coach sets a player's position.");
+        if (b.position === null) unsetPosition = true;
+        else {
+          const refused = badPosition(p.sport, b.position);
+          if (refused) return refused;
+          newPosition = b.position as string;
+        }
+      }
       const wholeNumber = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
       if (b.heightCm !== undefined) {
@@ -400,10 +417,12 @@ export async function mockRequest(method: string, path: string, body?: unknown):
           return fail(400, "photoUrl must be the photo you just uploaded for this player.");
         } else set.photoUrl = b.photoUrl;
       }
-      if (Object.keys(set).length + clear.length === 0) {
-        return fail(400, "Send at least one of: photoUrl, heightCm, weightKg, nationality.");
+      if (Object.keys(set).length + clear.length === 0 && !unsetPosition && !newPosition) {
+        return fail(400, "Send at least one of: position, photoUrl, heightCm, weightKg, nationality.");
       }
       Object.assign(p, set);
+      if (newPosition) p.position = newPosition;
+      if (unsetPosition) delete p.position;
       for (const k of clear) delete p[k];
       saveDb(db);
       return ok({ player: statsFor(d, p) });
@@ -430,7 +449,10 @@ export async function mockRequest(method: string, path: string, body?: unknown):
       if (db.users.some((u) => u.username === username || u.email === username)) {
         return fail(409, `The username "${username}" is already taken.`);
       }
-      const player: MockPlayer = { id: nextId(db, "p"), academyId: academy.id, name, age: b.age as number, sport: b.sport };
+      const position = typeof b.position === "string" && b.position ? b.position : undefined;
+      const refused = position ? badPosition(b.sport, position) : null;
+      if (refused) return refused;
+      const player: MockPlayer = { id: nextId(db, "p"), academyId: academy.id, name, age: b.age as number, sport: b.sport, ...(position ? { position } : {}) };
       db.players.push(player);
       db.users.push({ id: nextId(db, "u"), username, password, role: "player", playerId: player.id, academyId: academy.id });
       saveDb(db);

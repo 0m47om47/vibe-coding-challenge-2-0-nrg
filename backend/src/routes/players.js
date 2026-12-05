@@ -15,6 +15,7 @@ import {
   assertBody,
   assertSport,
   assertString,
+  assertPosition,
   assertInt,
   isObjectId,
 } from "../utils/validate.js";
@@ -87,13 +88,14 @@ router.post("/", requireRole("coach"), async (req, res) => {
   const name = assertString(body.name, "name");
   const age = assertInt(body.age, "age", { min: 3, max: 100 });
   const sport = assertAcademySport(req, body.sport);
+  const position = body.position == null || body.position === "" ? undefined : assertPosition(sport, body.position);
   const username = assertUsername(body.username);
   const password = assertString(body.password, "password", { min: 6, max: 100 });
 
   const taken = () => new HttpError(409, `The username "${username}" is already taken.`);
   if (await User.exists({ username })) throw taken();
 
-  const player = await Player.create({ academyId: req.user.academyId, name, age, sport });
+  const player = await Player.create({ academyId: req.user.academyId, name, age, sport, position });
   try {
     await User.create({
       username,
@@ -131,6 +133,12 @@ router.patch("/:id", canEdit, async (req, res) => {
   const $unset = {};
   const apply = (key, value) => (value === null ? ($unset[key] = "") : ($set[key] = value));
 
+  if (body.position !== undefined) {
+    if (req.user.role !== "coach") throw new HttpError(403, "Only the coach sets a player's position.");
+    const current = await Player.findOne({ _id: id, academyId: req.user.academyId }).select("sport").lean();
+    if (!current) throw new HttpError(404, "Player not found.");
+    apply("position", body.position === null ? null : assertPosition(current.sport, body.position));
+  }
   if (body.heightCm !== undefined) {
     apply("heightCm", body.heightCm === null ? null : assertInt(body.heightCm, "heightCm", { min: 50, max: 250 }));
   }
@@ -157,7 +165,7 @@ router.patch("/:id", canEdit, async (req, res) => {
     }
   }
   if (Object.keys($set).length + Object.keys($unset).length === 0) {
-    throw new HttpError(400, "Send at least one of: photoUrl, heightCm, weightKg, nationality.");
+    throw new HttpError(400, "Send at least one of: position, photoUrl, heightCm, weightKg, nationality.");
   }
 
   const update = {};
