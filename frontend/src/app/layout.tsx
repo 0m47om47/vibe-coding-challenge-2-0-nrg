@@ -5,16 +5,16 @@ import { AuthProvider } from "@/components/AuthProvider";
 import "./globals.css";
 
 const beVietnam = Be_Vietnam_Pro({
-  subsets: ["latin", "vietnamese"],
-  weight: ["400", "600", "700", "900"],
+  // Only what the app uses: 400 body, 500 captions and labels, 600 headings and buttons, 700 numbers.
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-be-vietnam",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: { default: "Dumka Academy Desk", template: "%s · Dumka Academy Desk" },
-  description:
-    "High-performance sports academy desk. Attendance tracking, match fixture score sheets, and talent scout readiness radar.",
+  title: { default: "Academy Desk", template: "%s · Academy Desk" },
+  description: "Attendance, match score sheets, trial squads and who is Ready, for sports academies.",
   robots: { index: false, follow: false },
   icons: {
     icon: [

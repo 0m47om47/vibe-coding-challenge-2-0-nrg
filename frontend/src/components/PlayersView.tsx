@@ -26,7 +26,7 @@ export function PlayersView({ players, defaultView = "table" }: { players: Playe
       onClick={() => setView(value)}
       className={cx(
         "motion-base flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 button-sm active:scale-[0.98]",
-        view === value ? "bg-primary text-on-primary" : "text-ink-2 hover:bg-hover hover:text-on-primary"
+        view === value ? "bg-primary text-on-primary" : "text-ink-2 hover:bg-hover hover:text-ink"
       )}
     >
       {icon}

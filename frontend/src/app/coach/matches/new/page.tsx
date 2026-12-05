@@ -1,13 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, CalendarPlus } from "@phosphor-icons/react";
+import { CalendarPlus } from "@phosphor-icons/react";
 import { useAuth } from "@/components/AuthProvider";
 import { useSportFilter } from "@/components/SportFilter";
 import { SportSelect } from "@/components/SportSelect";
-import { Button, Card, EmptyState, ErrorNote, Field, LinkButton, ListSkeleton, PageHeader, inputClass, cx } from "@/components/ui";
+import { BackLink, Button, Card, EmptyState, ErrorNote, Field, LinkButton, ListSkeleton, PageHeader, inputClass, cx } from "@/components/ui";
 import { api, ApiRequestError, errorMessage } from "@/lib/api";
 import { formatDate, todayISO } from "@/lib/format";
 import { SPORT_STATS } from "@/lib/sportStats";
@@ -90,13 +89,7 @@ export default function NewMatchPage() {
 
   return (
     <>
-      <Link
-        href="/coach/matches"
-        className="motion-base mb-4 inline-flex items-center gap-2 rounded-lg px-2 py-1 caption-1 text-ink-2 hover:bg-hover hover:text-ink"
-      >
-        <ArrowLeft size={16} aria-hidden />
-        All matches
-      </Link>
+      <BackLink href="/coach/matches">All matches</BackLink>
       <PageHeader
         title="Record a match"
         subtitle={
@@ -136,7 +129,7 @@ export default function NewMatchPage() {
             <EmptyState
               title={`No ${sport} players yet`}
               body="Add players for this sport before recording a match."
-              action={<LinkButton href="/coach/players">Add a player</LinkButton>}
+              action={<LinkButton href="/coach/profiles">Add a player</LinkButton>}
             />
           ) : presentIds.size === 0 ? (
             <EmptyState

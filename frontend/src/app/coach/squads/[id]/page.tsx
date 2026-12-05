@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, Lock, Trash } from "@phosphor-icons/react";
+import { Lock, Trash } from "@phosphor-icons/react";
 import { ElsewhereList, FocusStats, ShortNote, SquadBadge, focusSummary, rankedBy } from "@/components/Squad";
-import { Badge, Button, Card, ErrorNote, ListSkeleton, PageHeader, cx, inputClass } from "@/components/ui";
+import { BackLink, Badge, Button, Card, ErrorNote, ListSkeleton, PageHeader, cx, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { SQUAD_SIZE, averageText } from "@/lib/sportStats";
@@ -68,13 +68,7 @@ export default function SquadPage() {
 
   return (
     <>
-      <Link
-        href="/coach/squads"
-        className="motion-base mb-4 inline-flex items-center gap-2 rounded-lg px-2 py-1 caption-1 text-ink-2 hover:bg-hover hover:text-ink"
-      >
-        <ArrowLeft size={16} aria-hidden />
-        All squads
-      </Link>
+      <BackLink href="/coach/squads">All squads</BackLink>
 
       {loading ? (
         <ListSkeleton />
@@ -175,7 +169,7 @@ export default function SquadPage() {
                 <div
                   role="alertdialog"
                   aria-label={confirming === "lock" ? "Confirm locking" : "Confirm discarding"}
-                  className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4"
+                  className="reveal flex flex-col gap-3 rounded-xl border border-line bg-surface p-4"
                 >
                   <p className="body-4 text-ink">
                     {confirming === "lock"
@@ -183,7 +177,7 @@ export default function SquadPage() {
                       : "Discard this draft? You can pick a new squad for the date afterwards."}
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <Button busy={busy} variant={confirming === "lock" ? "primary" : "danger"} onClick={confirming === "lock" ? lock : discard}>
+                    <Button autoFocus busy={busy} variant={confirming === "lock" ? "primary" : "danger"} onClick={confirming === "lock" ? lock : discard}>
                       {confirming === "lock" ? "Yes, lock squad" : "Yes, discard"}
                     </Button>
                     <Button variant="ghost" onClick={() => setConfirming(null)} disabled={busy}>

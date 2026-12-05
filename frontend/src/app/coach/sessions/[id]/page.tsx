@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, Check, Lock, Trophy, UserPlus, X } from "@phosphor-icons/react";
-import { Button, Card, EmptyState, ErrorNote, LinkButton, ListSkeleton, MarkBadge, PageHeader, StatusBadge, cx } from "@/components/ui";
+import { Check, Lock, Trophy, UserPlus, X } from "@phosphor-icons/react";
+import { BackLink, Button, Card, EmptyState, ErrorNote, LinkButton, ListSkeleton, MarkBadge, PageHeader, StatusBadge, cx } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useLoad } from "@/lib/useLoad";
@@ -55,13 +54,7 @@ export default function SessionPage() {
 
   return (
     <>
-      <Link
-        href="/coach/sessions"
-        className="motion-base mb-4 inline-flex items-center gap-2 rounded-lg px-2 py-1 caption-1 text-ink-2 hover:bg-hover hover:text-ink"
-      >
-        <ArrowLeft size={16} aria-hidden />
-        All sessions
-      </Link>
+      <BackLink href="/coach/sessions">All sessions</BackLink>
 
       {loading ? (
         <ListSkeleton />
@@ -109,7 +102,7 @@ export default function SessionPage() {
               icon={<UserPlus size={32} aria-hidden />}
               title={`No ${session.sport} players on the roster`}
               body="Add players for this sport first. Players added after a session opens do not join it."
-              action={<LinkButton href="/coach/players">Add a player</LinkButton>}
+              action={<LinkButton href="/coach/profiles">Add a player</LinkButton>}
             />
           ) : (
             <Card>
@@ -180,10 +173,10 @@ export default function SessionPage() {
                 </p>
               )}
               {confirming ? (
-                <div role="alertdialog" aria-label="Confirm closing" className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
+                <div role="alertdialog" aria-label="Confirm closing" className="reveal flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
                   <p className="body-4 text-ink">Close this session? Marks become final and count toward readiness.</p>
                   <div className="flex gap-2">
-                    <Button busy={closing} onClick={close}>
+                    <Button busy={closing} onClick={close} autoFocus>
                       <Lock size={18} aria-hidden />
                       {closing ? "Closing" : "Yes, close session"}
                     </Button>

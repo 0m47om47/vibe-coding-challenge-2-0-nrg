@@ -6,6 +6,8 @@ import type { NextConfig } from "next";
 const backend = (process.env.BACKEND_URL || "http://localhost:4000").trim().replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
+  // Phosphor is not on Next's default list, so without this every page loads the whole icon barrel.
+  experimental: { optimizePackageImports: ["@phosphor-icons/react"] },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];
   },

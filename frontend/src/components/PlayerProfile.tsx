@@ -4,14 +4,13 @@ import { RadarChart } from "@/components/RadarChart";
 import { radarAxes, rating, streaks, type Axis } from "@/lib/rating";
 import { MatchStatsChart } from "@/components/MatchStatsChart";
 import { SPORT_STATS, plays, positionIn, sportsOf, statText, totalStats } from "@/lib/sportStats";
-import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle, Circle, PencilSimple } from "@phosphor-icons/react";
+import { CheckCircle, Circle, PencilSimple } from "@phosphor-icons/react";
 import { AttendanceTrend } from "@/components/AttendanceTrend";
 import { useAuth } from "@/components/AuthProvider";
 import { PlayerPhoto } from "@/components/PlayerAvatar";
 import { ProfileEditor } from "@/components/ProfileEditor";
-import { Button, Card, EmptyState, ErrorNote, ListSkeleton, MarkBadge, ReadyBadge, SportTag } from "@/components/ui";
+import { BackLink, Button, Card, EmptyState, ErrorNote, ListSkeleton, MarkBadge, ReadyBadge, SportTag } from "@/components/ui";
 import { api } from "@/lib/api";
 import { canEditProfile, formatDate, pctLabel, readyGaps } from "@/lib/format";
 import { useLoad } from "@/lib/useLoad";
@@ -41,13 +40,7 @@ export function PlayerProfile({ playerId, back }: { playerId: string; back?: { h
   useEffect(() => setEditing(new URLSearchParams(window.location.search).get("edit") === "1"), [playerId]);
 
   const backLink = back && (
-    <Link
-      href={back.href}
-      className="motion-base mb-4 inline-flex items-center gap-2 rounded-lg px-2 py-1 caption-1 text-ink-2 hover:bg-hover hover:text-ink"
-    >
-      <ArrowLeft size={16} aria-hidden />
-      {back.label}
-    </Link>
+    <BackLink href={back.href}>{back.label}</BackLink>
   );
 
   if (loading) return <>{backLink}<ListSkeleton rows={4} /></>;

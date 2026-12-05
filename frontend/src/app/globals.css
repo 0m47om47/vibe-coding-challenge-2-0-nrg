@@ -56,6 +56,23 @@
 
 html {
   background: var(--color-canvas);
+  -webkit-text-size-adjust: 100%;
+}
+
+/* No sideways scrolling on any screen. clip (not hidden) keeps position: sticky working. */
+html,
+body {
+  overflow-x: clip;
+}
+
+/* No grey flash on tap in mobile browsers; every control has its own pressed state. */
+a,
+button,
+summary,
+[role="tab"],
+[role="radio"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 body {
@@ -117,6 +134,36 @@ body {
   transition-timing-function: var(--ease-brand);
 }
 
+/* Page change: the new page fades in and settles 6px. Short, so navigation still feels instant. */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@utility page-in {
+  animation: page-in 260ms var(--ease-brand) both;
+}
+
+/* A panel that opens in place (confirm steps, editors, menus). */
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@utility reveal {
+  animation: reveal 200ms var(--ease-brand) both;
+}
+
 /* Reduced motion: no movement, opacity and colour changes only */
 @media (prefers-reduced-motion: reduce) {
   .motion-move,
@@ -126,5 +173,20 @@ body {
   }
   .motion-slow {
     transition-property: opacity;
+  }
+  .page-in,
+  .reveal {
+    animation-name: fade-only;
+  }
+  .animate-pulse {
+    animation: none;
+  }
+}
+@keyframes fade-only {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }

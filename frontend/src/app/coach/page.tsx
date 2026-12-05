@@ -50,7 +50,7 @@ export default function ReadyBoardPage() {
           icon={<UserPlus size={32} aria-hidden />}
           title={sport ? `No ${sport} players yet` : "No players yet"}
           body="Add your first player. Then open a session, mark who came, and this board fills in."
-          action={<LinkButton href="/coach/players">Add a player</LinkButton>}
+          action={<LinkButton href="/coach/profiles">Add a player</LinkButton>}
         />
       ) : (
         <PlayersView players={players} />

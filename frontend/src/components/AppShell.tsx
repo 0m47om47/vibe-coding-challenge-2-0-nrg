@@ -194,14 +194,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <div className="md:pl-60">
-        <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 md:px-8 md:pt-8">
+        <main id="main" className="mx-auto w-full max-w-6xl px-4 pb-16 pt-6 md:px-8 md:pt-8 2xl:max-w-7xl">
           {searchHref && (
             <div className="mb-4 max-w-xl">
               <PlayerSearch hrefFor={searchHref} />
             </div>
           )}
           {FILTERED_PAGES.has(pathname) && <SportBar />}
-          {children}
+          {/* Keyed by address so each page fades in once when you arrive. Search and sport bar stay still. */}
+          <div key={pathname} className="page-in">
+            {children}
+          </div>
         </main>
       </div>
     </>
