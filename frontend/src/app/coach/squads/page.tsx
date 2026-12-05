@@ -10,7 +10,7 @@ import { ShortNote, SquadRow, rankedBy } from "@/components/Squad";
 import { Badge, Button, Card, EmptyState, ErrorNote, Field, LinkButton, ListSkeleton, PageHeader, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { pctLabel, todayISO } from "@/lib/format";
-import { averageText } from "@/lib/sportStats";
+import { SQUAD_SIZE, averageText } from "@/lib/sportStats";
 import { useLoad } from "@/lib/useLoad";
 import type { Sport, SquadCandidate } from "@/types";
 
@@ -25,18 +25,35 @@ export default function SquadsPage() {
   useEffect(() => {
     if (filter) setSport(filter);
   }, [filter]);
-  useEffect(() => setFormError(null), [date, sport]);
+  // The coach's own choice of names. null = the suggestion (the top 5) is untouched.
+  const [custom, setCustom] = useState<string[] | null>(null);
+  useEffect(() => {
+    setFormError(null);
+    setCustom(null);
+  }, [date, sport]);
 
   const preview = useLoad(() => (date ? api.squads.preview(sport, date).then((r) => r.preview) : Promise.resolve(null)), [sport, date]);
   const list = useLoad(() => api.squads.list());
   const squads = (list.data?.squads ?? []).filter((s) => !filter || s.sport === filter);
   const p = preview.data;
 
+  const ranked = p ? [...p.picks, ...p.out] : [];
+  const suggested = p?.picks.map((c) => c.playerId) ?? [];
+  const chosen = custom ?? suggested;
+  const full = chosen.length >= SQUAD_SIZE;
+  const untouched = ranked.every((c) => chosen.includes(c.playerId) === suggested.includes(c.playerId));
+  const choosing = !!p && !p.squadId; // a date that already has a squad only shows the ranking
+
+  function toggle(playerId: string) {
+    setFormError(null);
+    setCustom(chosen.includes(playerId) ? chosen.filter((id) => id !== playerId) : [...chosen, playerId]);
+  }
+
   async function pick() {
     setFormError(null);
     setBusy(true);
     try {
-      const { squad } = await api.squads.create({ date, sport });
+      const { squad } = await api.squads.create({ date, sport, playerIds: chosen });
       router.push(`/coach/squads/${squad.id}`);
     } catch (err) {
       setFormError(errorMessage(err));
@@ -44,24 +61,39 @@ export default function SquadsPage() {
     }
   }
 
-  const row = (c: SquadCandidate, n: number, isIn: boolean) => (
-    <li key={c.playerId} className="flex items-center gap-3 border-t border-line p-4 first:border-t-0 sm:px-6">
-      <span className="w-6 shrink-0 text-center title-3 text-muted tabular-nums">{n}</span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate title-3 text-ink">{c.playerName}</p>
-        <p className="caption-5 text-muted">
-          {averageText(p!.sport, c.average)}, {pctLabel(c.attendancePct)} attendance
-        </p>
-      </div>
-      <Badge tone={isIn ? "present" : "neutral"}>{isIn ? "In" : "Out"}</Badge>
-    </li>
-  );
+  const row = (c: SquadCandidate, n: number) => {
+    const isIn = chosen.includes(c.playerId);
+    return (
+      <li key={c.playerId} className="flex items-center gap-3 border-t border-line p-4 first:border-t-0 sm:px-6">
+        <span className="w-6 shrink-0 text-center title-3 text-muted tabular-nums">{n}</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate title-3 text-ink">{c.playerName}</p>
+          <p className="caption-5 text-muted">
+            {averageText(p!.sport, c.average)}, {pctLabel(c.attendancePct)} attendance
+          </p>
+        </div>
+        <Badge tone={isIn ? "present" : "neutral"}>{isIn ? "In" : "Out"}</Badge>
+        {choosing && (
+          <Button
+            size="sm"
+            variant={isIn ? "secondary" : "primary"}
+            className="w-24 shrink-0"
+            aria-label={isIn ? `Take ${c.playerName} out` : `Take ${c.playerName} in`}
+            disabled={busy || (!isIn && full)}
+            onClick={() => toggle(c.playerId)}
+          >
+            {isIn ? "Take out" : "Take in"}
+          </Button>
+        )}
+      </li>
+    );
+  };
 
   return (
     <>
       <PageHeader
         title="Trial squads"
-        subtitle="Pick five Ready players of one sport for one date. You can change names until you lock the squad."
+        subtitle="Pick up to five Ready players of one sport for one date. The top five are suggested, and you can change names until you lock the squad."
       />
 
       <Card className="mb-8">
@@ -96,11 +128,28 @@ export default function SquadsPage() {
                 <>
                   <div className="flex flex-col gap-3 p-4 sm:px-6">
                     <p className="body-5 text-ink-2">{rankedBy(p.sport)} Only Ready players are listed.</p>
-                    {p.short && <ShortNote sport={p.sport} count={p.picks.length} />}
+                    {choosing && (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="title-3 text-ink" aria-live="polite">
+                          {chosen.length} of {SQUAD_SIZE} taken in
+                          {full && ranked.length > SQUAD_SIZE && <span className="ml-2 caption-5 text-muted">Take someone out to bring in another</span>}
+                        </p>
+                        <div className="flex gap-2">
+                          <Button size="sm" variant="ghost" disabled={busy || untouched} onClick={() => setCustom(null)}>
+                            Reset to top {SQUAD_SIZE}
+                          </Button>
+                          <Button size="sm" variant="ghost" disabled={busy || chosen.length === 0} onClick={() => setCustom([])}>
+                            Clear all
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                    {(choosing ? chosen.length < SQUAD_SIZE : p.short) && (
+                      <ShortNote sport={p.sport} count={choosing ? chosen.length : p.picks.length} />
+                    )}
                   </div>
                   <ol aria-label="Ranking" className="border-t border-line">
-                    {p.picks.map((c, i) => row(c, i + 1, true))}
-                    {p.out.map((c, i) => row(c, p.picks.length + i + 1, false))}
+                    {ranked.map((c, i) => row(c, i + 1))}
                   </ol>
                 </>
               )}
@@ -114,9 +163,17 @@ export default function SquadsPage() {
                     </div>
                   ) : (
                     <div>
-                      <Button variant="action" busy={busy} onClick={pick}>
+                      <Button variant="action" busy={busy} disabled={chosen.length === 0} onClick={pick}>
                         <UsersThree size={18} aria-hidden />
-                        {busy ? "Picking" : p.short ? `Pick this short squad of ${p.picks.length}` : "Pick the top 5"}
+                        {busy
+                          ? "Picking"
+                          : chosen.length === 0
+                            ? "Take at least one player in"
+                            : chosen.length < SQUAD_SIZE
+                              ? `Pick this short squad of ${chosen.length}`
+                              : untouched
+                                ? `Pick the top ${SQUAD_SIZE}`
+                                : `Pick these ${SQUAD_SIZE}`}
                       </Button>
                     </div>
                   )}

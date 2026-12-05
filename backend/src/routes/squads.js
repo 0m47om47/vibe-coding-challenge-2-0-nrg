@@ -41,6 +41,28 @@ const candidateJSON = (p) => ({
   matchesPlayed: p.matchesPlayed,
 });
 
+/**
+ * Refuses a player who may not join a squad of this sport on this date. `ranked` is the sport's table,
+ * `taken` the ids already in another squad that date. One squad per player per date is checked first.
+ */
+async function assertPickable({ academyId, sport, date }, playerId, ranked, taken) {
+  const player = await Player.findOne({ _id: playerId, academyId }).lean();
+  if (!player) throw new HttpError(404, "Player not found.");
+  if (taken.has(playerId)) throw alreadyPicked(player.name, taken.get(playerId), date);
+  if (player.sport !== sport) throw new HttpError(400, `${player.name} plays ${player.sport}, not ${sport}.`);
+  if (!ranked.find((p) => p.id === playerId)?.ready) throw new HttpError(400, `${player.name} is not Ready, so cannot be in a squad.`);
+  return player;
+}
+
+// The coach's own choice of names: one to five different ids.
+function assertChoice(v) {
+  if (!Array.isArray(v) || v.length === 0) throw new HttpError(400, "Take at least one player in.");
+  const ids = v.map((id) => assertObjectId(id, "playerIds"));
+  if (new Set(ids).size !== ids.length) throw new HttpError(400, "A player can appear only once in a squad.");
+  if (ids.length > SQUAD_SIZE) throw new HttpError(400, `A squad has ${SQUAD_SIZE} places.`);
+  return ids;
+}
+
 // The averages to save on a squad: its members, and everyone else in the sport.
 function snapshot(ranked, memberIds) {
   const entry = (p) => ({ player: p.id, average: p.average });
@@ -153,7 +175,7 @@ router.get("/:id", coachOnly, async (req, res) => {
   res.json(await coachDetail(await findSquad(req)));
 });
 
-// Pick: the top five Ready players of the sport.
+// Pick: the players the coach chose, or the top five Ready players of the sport when no choice is sent.
 router.post("/", coachOnly, async (req, res) => {
   const body = assertBody(req);
   const date = assertDate(body.date);
@@ -164,14 +186,21 @@ router.post("/", coachOnly, async (req, res) => {
   if (await Squad.exists({ academyId, sport, date })) throw exists();
 
   const [{ players, matches, ranked }, taken] = await Promise.all([sportTable(academyId, sport), takenOn(academyId, date)]);
-  const { picks } = pickSquad(sport, players, matches, new Set(taken.keys()));
-  if (picks.length === 0) throw new HttpError(422, `No ${sport} player is Ready, so there is no squad to pick.`);
+  let chosen;
+  if (body.playerIds === undefined) {
+    chosen = pickSquad(sport, players, matches, new Set(taken.keys())).picks.map((p) => p.id);
+    if (chosen.length === 0) throw new HttpError(422, `No ${sport} player is Ready, so there is no squad to pick.`);
+  } else {
+    chosen = assertChoice(body.playerIds);
+    for (const id of chosen) await assertPickable({ academyId, sport, date }, id, ranked, taken);
+  }
 
   let created;
   try {
-    created = await Squad.create({ academyId, date, sport, ...snapshot(ranked, new Set(picks.map((p) => p.id))) });
+    created = await Squad.create({ academyId, date, sport, ...snapshot(ranked, new Set(chosen)) });
   } catch (err) {
-    throw err.code === 11000 ? exists() : err;
+    if (err.code !== 11000) throw err;
+    throw err.keyPattern?.sport ? exists() : new HttpError(409, "That player is already in another squad on this date.");
   }
   res.status(201).json(await coachDetail(created.toObject()));
 });
@@ -191,14 +220,9 @@ router.patch("/:id", coachOnly, async (req, res) => {
 
   const { ranked } = await sportTable(squad.academyId, squad.sport);
   if (inId) {
-    const player = await Player.findOne({ _id: inId, academyId: squad.academyId }).lean();
-    if (!player) throw new HttpError(404, "Player not found.");
-    // First: one squad per player per date, whatever the sport.
-    const otherSport = (await takenOn(squad.academyId, squad.date, squad._id)).get(inId);
-    if (otherSport) throw alreadyPicked(player.name, otherSport, squad.date);
+    const taken = await takenOn(squad.academyId, squad.date, squad._id); // other squads only
+    const player = await assertPickable(squad, inId, ranked, taken);
     if (squad.members.some((m) => String(m.player) === inId)) throw new HttpError(409, `${player.name} is already in this squad.`);
-    if (player.sport !== squad.sport) throw new HttpError(400, `${player.name} plays ${player.sport}, not ${squad.sport}.`);
-    if (!ranked.find((p) => p.id === inId)?.ready) throw new HttpError(400, `${player.name} is not Ready, so cannot be in a squad.`);
     ids.add(inId);
   }
   if (ids.size > SQUAD_SIZE) throw new HttpError(400, `A squad has ${SQUAD_SIZE} places. Choose who comes out.`);

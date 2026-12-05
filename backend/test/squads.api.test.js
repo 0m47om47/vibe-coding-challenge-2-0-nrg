@@ -134,6 +134,27 @@ test("check 3: the same player in a second sport the same day is refused", async
   await ok(await coach("DELETE", `/squads/${squad.id}`));
 });
 
+test("the coach can choose the names instead of taking the top five", async () => {
+  const date = "2026-11-20";
+  const choose = (names, sport = "Cricket", day = date) => coach("POST", "/squads", { sport, date: day, playerIds: names.map((n) => id[n]) });
+  assert.equal((await choose([])).status, 400);
+  assert.equal((await choose(["A", "A"])).status, 400);
+  assert.equal((await choose(["A", "B", "C", "D", "E", "F"])).status, 400); // six
+  assert.equal((await choose(["A", "Z"])).status, 400); // not Ready
+  assert.equal((await choose(["A", "V1"])).status, 400); // other sport
+  assert.equal((await coach("GET", `/squads?date=${date}`)).body.squads.length, 0); // nothing saved by a refusal
+
+  const { squad } = await ok(await choose(["F", "B", "D"]), 201);
+  assert.deepEqual(squad.members.map((m) => m.playerName), ["B", "D", "F"]); // best average first
+  assert.equal(squad.short, true);
+  assert.deepEqual(squad.available.map((p) => p.playerName), ["A", "C", "E"]);
+
+  const second = await choose(["Kick", "B"], "Football"); // check 3 again, at creation
+  assert.equal(second.status, 409);
+  assert.match(second.body.error, /B is already in the Cricket squad/);
+  await ok(await coach("DELETE", `/squads/${squad.id}`));
+});
+
 test("a name can be changed while the squad is a draft, only for a Ready player of the sport", async () => {
   assert.equal((await coach("PATCH", `/squads/${cricket}`, { out: id.E, in: id.Z })).status, 400); // not Ready
   assert.equal((await coach("PATCH", `/squads/${cricket}`, { out: id.E, in: id.V1 })).status, 400); // other sport

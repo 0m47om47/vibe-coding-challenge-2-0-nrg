@@ -157,6 +157,7 @@ Phase 1 rules above are unchanged. Squads only **read** Ready; a score never mak
 | Kabaddi | `raidPoints` + `tacklePoints` |
 
 - Fewer than 5 Ready: the squad is those players and is marked **short**. No Ready player at all: no squad (422).
+- **[decision]** The top 5 are the suggestion. Before creating the squad the coach may take any Ready player in or out (1 to 5 names); fewer than 5 is marked short.
 - One squad per sport per date. **One squad per player per date**: bringing a player into a second squad on a date is refused (409). That check runs before the sport and Ready checks, so the refusal says why. A unique index backs it.
 - A new squad is a **draft**: the coach can swap, remove or add a name (Ready players of the sport only), or discard it. **Locked**: nothing changes and it cannot be discarded (409).
 - **[decision]** Averages are saved on the squad when it is picked or changed, and frozen at lock.
@@ -383,7 +384,7 @@ All under `/api`. JSON in, JSON out. Errors always use the `ApiError` shape. Aut
 | GET | `/api/squads/preview?sport=&date=` | coach | – | 200 `{ preview: SquadPreview }`: the ranking, nothing saved |
 | GET | `/api/squads/mine` | player | – | 200 `{ results: SquadResult[] }`: own result only, no other names |
 | GET | `/api/squads/:id` | coach | – | 200 `{ squad: SquadDetail }` |
-| POST | `/api/squads` | coach | `{ date, sport }` | 201 `{ squad: SquadDetail }` with the top 5 Ready. 409 if that sport already has a squad that date, 422 if nobody is Ready |
+| POST | `/api/squads` | coach | `{ date, sport, playerIds? }` | 201 `{ squad: SquadDetail }` with those players, or the top 5 Ready when `playerIds` is left out. 409 if that sport already has a squad that date or a player is in another squad that date, 400 if the list is empty, over 5, repeated, or names someone of another sport or not Ready, 422 if nobody is Ready |
 | PATCH | `/api/squads/:id` | coach | `{ out?, in? }` (player ids): both swaps, `in` fills a free place, `out` removes | 200 `{ squad }`. **409 if locked**, 409 if `in` is already in a squad that date, 400 if `in` is another sport or not Ready, or the change would leave 0 or 6 |
 | POST | `/api/squads/:id/lock` | coach | – | 200 `{ squad }`. 409 if already locked or a member is no longer Ready |
 | DELETE | `/api/squads/:id` | coach | – | 200 `{ ok: true }`, drafts only. 409 if locked |
@@ -498,7 +499,7 @@ Independent from day one: work with `NEXT_PUBLIC_USE_MOCKS=true` until the backe
 - [x] F21. Academies: `/register-academy` (name, town, sports, coach login), "Register your academy" on the sign-in page, academy picker on scout sign-up, the academy's name in the sidebar, Academy settings for coaches (`/coach/academy`), a Coaches choice in Profiles (`components/CoachManager.tsx`), and every sport menu shows only the academy's sports. Mocks follow the same rules (demo storage key `academy-mock-db-v5`).
 - [x] F20. Profile management made compact: a Players / Scouts choice first (Scouts shows how many requests are waiting), then only that group's options (`components/PlayerManager.tsx`, `components/ScoutAccess.tsx`). Both "add" forms stay closed until their button is pressed, and the player list has a name filter.
 - [x] F17. Coach sidebar: new "Profiles" section (`/coach/profiles`) for profile management. Creating players moved out of Players, which is now a view. Edit links open the profile with the editor already open.
-- [x] F26. Trial squads: coach `/coach/squads` (date and sport, ranking with In/Out, short notice, pick) and `/coach/squads/[id]` (swap, remove, add, lock or discard with a confirm step); scout `/scout/squads`; player "Trial squad" card on `/me`. The sport bar applies. Mocks follow the same rules (`mocks/squads.ts`, demo storage key `academy-mock-db-v6`). Also fixed: profile charts now shrink when an open window gets narrower.
+- [x] F26. Trial squads: coach `/coach/squads` (date and sport, ranking with the top 5 taken in, Take in / Take out on each row, Reset and Clear, short notice, pick) and `/coach/squads/[id]` (swap, remove, add, lock or discard with a confirm step); scout `/scout/squads`; player "Trial squad" card on `/me`. The sport bar applies. Mocks follow the same rules (`mocks/squads.ts`, demo storage key `academy-mock-db-v6`). Also fixed: profile charts now shrink when an open window gets narrower.
 - [x] F9. Deploy `frontend/` to Vercel with `BACKEND_URL` set. This is the live URL we submit: https://vibe-coding-challenge-2-0-nrg.vercel.app/
 
 ---

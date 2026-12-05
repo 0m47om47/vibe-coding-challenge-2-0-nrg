@@ -104,6 +104,17 @@ function checkSportAndDate(c: Context, sport: unknown, date: unknown): MockRespo
   return null;
 }
 
+// The same refusals as assertPickable in the backend. One squad per player per date is checked first.
+function unpickable(c: Context, sport: Sport, date: string, playerId: string, ranked: Ranked[], taken: Map<string, Sport>): MockResponse | null {
+  const player = c.d.players.find((p) => p.id === playerId);
+  if (!player) return fail(404, "Player not found.");
+  const other = taken.get(playerId);
+  if (other) return fail(409, `${player.name} is already in the ${other} squad on ${date}. A player can be in only one squad per date.`);
+  if (player.sport !== sport) return fail(400, `${player.name} plays ${player.sport}, not ${sport}.`);
+  if (!ranked.find((p) => p.id === playerId)?.ready) return fail(400, `${player.name} is not Ready, so cannot be in a squad.`);
+  return null;
+}
+
 export function squadRequest(c: Context): MockResponse {
   const { method, seg, q, body, me, d, db } = c;
   const [, first, action] = seg;
@@ -160,9 +171,21 @@ export function squadRequest(c: Context): MockResponse {
     if (d.squads.some((s) => s.sport === sport && s.date === date)) return fail(409, `A ${sport} squad already exists on ${date}.`);
     const ranked = ranking(c, sport);
     const taken = takenOn(c, date);
-    const picks = ranked.filter((p) => p.ready && !taken.has(p.id)).slice(0, SQUAD_SIZE);
-    if (picks.length === 0) return fail(422, `No ${sport} player is Ready, so there is no squad to pick.`);
-    const squad: MockSquad = { id: c.newId(), academyId: c.academy.id, date, sport, status: "draft", ...snapshot(ranked, new Set(picks.map((p) => p.id))) };
+    let chosen: string[];
+    if (body.playerIds === undefined) {
+      chosen = ranked.filter((p) => p.ready && !taken.has(p.id)).slice(0, SQUAD_SIZE).map((p) => p.id);
+      if (chosen.length === 0) return fail(422, `No ${sport} player is Ready, so there is no squad to pick.`);
+    } else {
+      chosen = Array.isArray(body.playerIds) ? (body.playerIds as string[]) : [];
+      if (chosen.length === 0) return fail(400, "Take at least one player in.");
+      if (new Set(chosen).size !== chosen.length) return fail(400, "A player can appear only once in a squad.");
+      if (chosen.length > SQUAD_SIZE) return fail(400, `A squad has ${SQUAD_SIZE} places.`);
+      for (const id of chosen) {
+        const refused = unpickable(c, sport, date, id, ranked, taken);
+        if (refused) return refused;
+      }
+    }
+    const squad: MockSquad = { id: c.newId(), academyId: c.academy.id, date, sport, status: "draft", ...snapshot(ranked, new Set(chosen)) };
     db.squads.push(squad);
     d.squads.push(squad);
     c.save();
@@ -183,13 +206,9 @@ export function squadRequest(c: Context): MockResponse {
     if (outId && !ids.delete(outId)) return fail(400, "That player is not in this squad.");
     const ranked = ranking(c, squad.sport);
     if (inId) {
-      const player = d.players.find((p) => p.id === inId);
-      if (!player) return fail(404, "Player not found.");
-      const otherSport = takenOn(c, squad.date, squad.id).get(inId);
-      if (otherSport) return fail(409, `${player.name} is already in the ${otherSport} squad on ${squad.date}. A player can be in only one squad per date.`);
-      if (squad.members.some((m) => m.playerId === inId)) return fail(409, `${player.name} is already in this squad.`);
-      if (player.sport !== squad.sport) return fail(400, `${player.name} plays ${player.sport}, not ${squad.sport}.`);
-      if (!ranked.find((p) => p.id === inId)?.ready) return fail(400, `${player.name} is not Ready, so cannot be in a squad.`);
+      const refused = unpickable(c, squad.sport, squad.date, inId, ranked, takenOn(c, squad.date, squad.id));
+      if (refused) return refused;
+      if (squad.members.some((m) => m.playerId === inId)) return fail(409, `${d.players.find((p) => p.id === inId)!.name} is already in this squad.`);
       ids.add(inId);
     }
     if (ids.size > SQUAD_SIZE) return fail(400, `A squad has ${SQUAD_SIZE} places. Choose who comes out.`);
