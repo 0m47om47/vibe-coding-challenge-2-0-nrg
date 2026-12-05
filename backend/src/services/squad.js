@@ -1,4 +1,5 @@
 import { POSITIONS, SCORE_STATS, SPORT_STATS, SQUAD_SIZE } from "../constants.js";
+import { plays, positionIn } from "../utils/sports.js";
 
 // Pure ranking for trial squads (AGENTS.md §3). It only READS `ready`, worked out in stats.js; a score never changes it.
 
@@ -79,8 +80,11 @@ export function withAverages(sport, players, matches) {
   const best = {};
   for (const row of averages.values()) for (const [k, v] of Object.entries(row)) best[k] = Math.max(best[k] ?? 0, v);
   return players
-    .filter((p) => p.sport === sport)
-    .map((p) => ({ ...p, average: averageOf(totals.get(p.id)), focus: focusStats(sport, p.position, averages.get(p.id), best) }))
+    .filter((p) => plays(p, sport))
+    .map((p) => {
+      const position = positionIn(p, sport); // the one held in this sport
+      return { ...p, position, average: averageOf(totals.get(p.id)), focus: focusStats(sport, position, averages.get(p.id), best) };
+    })
     .sort(compareCandidates);
 }
 

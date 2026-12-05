@@ -240,3 +240,60 @@ test("check 5: a session still locks on close, and an absent player is still ref
   assert.equal(res.status, 422);
   assert.match(res.body.error, /B was absent on 2026-10-06/);
 });
+
+test("two sports: picked for one, the player shows as taken in the other that date", async () => {
+  const date = "2026-12-01";
+  // A bad second sport is refused, then A takes up volleyball as well.
+  assert.equal((await coach("PATCH", `/players/${id.A}`, { secondSport: "Cricket" })).status, 400);
+  const { player } = await ok(await coach("PATCH", `/players/${id.A}`, { secondSport: "Volleyball", secondPosition: "Server" }));
+  assert.equal(player.secondSport, "Volleyball");
+  assert.equal(player.ready, true);
+
+  // Listed under both sports, and on the roster of a new session of the second one.
+  for (const sport of ["Cricket", "Volleyball"]) {
+    assert.ok((await ok(await coach("GET", `/players?sport=${sport}`))).players.some((p) => p.id === id.A));
+  }
+  const volley = (await ok(await coach("GET", `/squads/preview?sport=Volleyball&date=${date}`))).preview;
+  const before = [...volley.picks, ...volley.out].find((c) => c.playerId === id.A);
+  assert.equal(before.position, "Server");
+  assert.equal(before.average, null); // cricket runs do not count in volleyball
+  assert.deepEqual(volley.elsewhere, []);
+
+  const picked = (await ok(await coach("POST", "/squads", { sport: "Cricket", date, playerIds: [id.A] }), 201)).squad;
+  await ok(await coach("POST", `/squads/${picked.id}/lock`));
+
+  const after = (await ok(await coach("GET", `/squads/preview?sport=Volleyball&date=${date}`))).preview;
+  assert.ok(![...after.picks, ...after.out].some((c) => c.playerId === id.A));
+  assert.deepEqual(after.elsewhere.map((c) => [c.playerId, c.squadSport, c.squadStatus]), [[id.A, "Cricket", "locked"]]);
+
+  const refused = await coach("POST", "/squads", { sport: "Volleyball", date, playerIds: [id.A] });
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /A is already in the Cricket squad on 2026-12-01/);
+
+  const other = (await ok(await coach("POST", "/squads", { sport: "Volleyball", date }), 201)).squad;
+  assert.deepEqual(other.elsewhere.map((c) => c.playerId), [id.A]);
+  assert.ok(!other.available.some((c) => c.playerId === id.A));
+  assert.equal((await coach("PATCH", `/squads/${other.id}`, { in: id.A })).status, 409);
+
+  // The player sees both squads of that day: in one, and why not in the other.
+  const mine = (await ok(await (await as("p_a"))("GET", "/squads/mine"))).results.filter((r) => r.date === date);
+  assert.deepEqual(mine.map((r) => [r.sport, r.in, r.elsewhere ?? null]).sort(), [["Cricket", true, null], ["Volleyball", false, "Cricket"]]);
+
+  // Another date is free again.
+  const later = (await ok(await coach("GET", "/squads/preview?sport=Volleyball&date=2026-12-02"))).preview;
+  assert.ok([...later.picks, ...later.out].some((c) => c.playerId === id.A));
+});
+
+test("two sports: dropping the second sport is refused while in its draft squad, and a locked squad keeps the name", async () => {
+  const date = "2026-12-03";
+  const draft = (await ok(await coach("POST", "/squads", { sport: "Volleyball", date, playerIds: [id.A] }), 201)).squad;
+  const stuck = await coach("PATCH", `/players/${id.A}`, { secondSport: null });
+  assert.equal(stuck.status, 409);
+  await ok(await coach("POST", `/squads/${draft.id}/lock`));
+  const { player } = await ok(await coach("PATCH", `/players/${id.A}`, { secondSport: null }));
+  assert.equal(player.secondSport, undefined);
+  assert.equal(player.secondPosition, undefined);
+  const kept = (await ok(await coach("GET", `/squads/${draft.id}`))).squad;
+  assert.deepEqual(kept.members.map((m) => m.playerId), [id.A]);
+});
+

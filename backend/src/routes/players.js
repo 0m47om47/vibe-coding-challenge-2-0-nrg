@@ -10,6 +10,8 @@ import { getPlayerStats } from "../services/stats.js";
 import { cloudinaryConfig, createUploadTicket, isPlayerPhotoUrl } from "../services/cloudinary.js";
 import { HttpError } from "../utils/httpError.js";
 import { playerJSON } from "../utils/toJSON.js";
+import { playsFilter, sportsOf, plays } from "../utils/sports.js";
+import Squad from "../models/Squad.js";
 import { assertAcademySport, assertUsername } from "../utils/academy.js";
 import {
   assertBody,
@@ -27,7 +29,7 @@ router.use(requireAuth);
 router.get("/", async (req, res) => {
   const { role, playerId, academyId } = req.user;
   const filter = { academyId };
-  if (req.query.sport !== undefined) filter.sport = assertSport(req.query.sport);
+  if (req.query.sport !== undefined) Object.assign(filter, playsFilter(assertSport(req.query.sport)));
 
   if (role === "player") {
     if (!isObjectId(playerId)) return res.json({ players: [] });
@@ -60,14 +62,17 @@ router.get("/:id", async (req, res) => {
 // Closed sessions the player was marked in (oldest first) and matches they scored in (newest first).
 router.get("/:id/history", async (req, res) => {
   const player = await visiblePlayer(req);
+  // Match numbers differ per sport, so one of the player's sports at a time. Sessions cover both.
+  const sport = req.query.sport === undefined ? player.sport : assertSport(req.query.sport);
+  if (!plays(player, sport)) throw new HttpError(400, `${player.name} does not play ${sport}.`);
   const [sessions, matches, sportMatches] = await Promise.all([
     Session.find({ academyId: req.user.academyId, status: "closed", "attendance.player": player.id }).sort({ date: 1, createdAt: 1 }).lean(),
-    Match.find({ academyId: req.user.academyId, "scores.player": player.id }).sort({ date: -1, createdAt: -1 }).lean(),
-    Match.find({ academyId: req.user.academyId, sport: player.sport }).lean(), // "academy best" is within this academy
+    Match.find({ academyId: req.user.academyId, sport, "scores.player": player.id }).sort({ date: -1, createdAt: -1 }).lean(),
+    Match.find({ academyId: req.user.academyId, sport }).lean(), // "academy best" is within this academy
   ]);
   res.json({
     history: {
-      sessions: sessions.flatMap((s) => {
+      sessions: sessions.filter((s) => sportsOf(player).includes(s.sport)).flatMap((s) => {
         const mark = s.attendance.find((a) => String(a.player) === player.id)?.mark;
         return mark ? [{ id: String(s._id), date: s.date, sport: s.sport, mark }] : [];
       }),
@@ -77,10 +82,16 @@ router.get("/:id/history", async (req, res) => {
         opponent: m.opponent,
         stats: { ...(m.scores.find((x) => String(x.player) === player.id).stats ?? {}) },
       })),
-      peers: academyBest(player.sport, sportMatches),
+      peers: academyBest(sport, sportMatches),
     },
   });
 });
+
+function assertSecondSport(req, sport, v) {
+  const second = assertAcademySport(req, v);
+  if (second === sport) throw new HttpError(400, "The second sport must be different from the main sport.");
+  return second;
+}
 
 // Adding a player also creates that player's login.
 router.post("/", requireRole("coach"), async (req, res) => {
@@ -89,13 +100,17 @@ router.post("/", requireRole("coach"), async (req, res) => {
   const age = assertInt(body.age, "age", { min: 3, max: 100 });
   const sport = assertAcademySport(req, body.sport);
   const position = body.position == null || body.position === "" ? undefined : assertPosition(sport, body.position);
+  const given = (v) => v != null && v !== "";
+  const secondSport = given(body.secondSport) ? assertSecondSport(req, sport, body.secondSport) : undefined;
+  if (!secondSport && given(body.secondPosition)) throw new HttpError(400, "Choose the second sport first.");
+  const secondPosition = given(body.secondPosition) ? assertPosition(secondSport, body.secondPosition) : undefined;
   const username = assertUsername(body.username);
   const password = assertString(body.password, "password", { min: 6, max: 100 });
 
   const taken = () => new HttpError(409, `The username "${username}" is already taken.`);
   if (await User.exists({ username })) throw taken();
 
-  const player = await Player.create({ academyId: req.user.academyId, name, age, sport, position });
+  const player = await Player.create({ academyId: req.user.academyId, name, age, sport, position, secondSport, secondPosition });
   try {
     await User.create({
       username,
@@ -133,11 +148,32 @@ router.patch("/:id", canEdit, async (req, res) => {
   const $unset = {};
   const apply = (key, value) => (value === null ? ($unset[key] = "") : ($set[key] = value));
 
-  if (body.position !== undefined) {
-    if (req.user.role !== "coach") throw new HttpError(403, "Only the coach sets a player's position.");
-    const current = await Player.findOne({ _id: id, academyId: req.user.academyId }).select("sport").lean();
+  if (body.position !== undefined || body.secondSport !== undefined || body.secondPosition !== undefined) {
+    if (req.user.role !== "coach") throw new HttpError(403, "Only the coach sets a player's sports and positions.");
+    const current = await Player.findOne({ _id: id, academyId: req.user.academyId }).lean();
     if (!current) throw new HttpError(404, "Player not found.");
-    apply("position", body.position === null ? null : assertPosition(current.sport, body.position));
+    if (body.position !== undefined) {
+      apply("position", body.position === null ? null : assertPosition(current.sport, body.position));
+    }
+    let second = current.secondSport;
+    if (body.secondSport !== undefined) {
+      second = body.secondSport === null ? undefined : assertSecondSport(req, current.sport, body.secondSport);
+      if (second !== current.secondSport) {
+        if (current.secondSport) {
+          const draft = await Squad.findOne({ academyId: req.user.academyId, sport: current.secondSport, status: "draft", "members.player": id }).lean();
+          if (draft) {
+            throw new HttpError(409, `${current.name} is in the draft ${draft.sport} squad on ${draft.date}. Take them out or discard it first.`);
+          }
+        }
+        apply("secondSport", second ?? null);
+        // A position belongs to its sport: changing the sport drops it unless a new one is sent.
+        if (body.secondPosition === undefined && current.secondPosition) apply("secondPosition", null);
+      }
+    }
+    if (body.secondPosition !== undefined) {
+      if (body.secondPosition !== null && !second) throw new HttpError(400, "Choose the second sport first.");
+      apply("secondPosition", body.secondPosition === null ? null : assertPosition(second, body.secondPosition));
+    }
   }
   if (body.heightCm !== undefined) {
     apply("heightCm", body.heightCm === null ? null : assertInt(body.heightCm, "heightCm", { min: 50, max: 250 }));
@@ -165,7 +201,7 @@ router.patch("/:id", canEdit, async (req, res) => {
     }
   }
   if (Object.keys($set).length + Object.keys($unset).length === 0) {
-    throw new HttpError(400, "Send at least one of: position, photoUrl, heightCm, weightKg, nationality.");
+    throw new HttpError(400, "Send at least one of: position, secondSport, secondPosition, photoUrl, heightCm, weightKg, nationality.");
   }
 
   const update = {};

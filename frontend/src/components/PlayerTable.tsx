@@ -4,6 +4,7 @@ import { CaretRight } from "@phosphor-icons/react";
 import { PlayerAvatar } from "@/components/PlayerAvatar";
 import { ReadyBadge, SportTag, cx } from "@/components/ui";
 import { pctLabel } from "@/lib/format";
+import { positionIn, sportsOf, sportsText } from "@/lib/sportStats";
 import type { PlayerStats } from "@/types";
 
 /** Attendance bar. The amber line at 75% is the level a player needs to be Ready. */
@@ -75,8 +76,12 @@ export function PlayerTable({ players, onSelect }: { players: PlayerStats[]; onS
                   </div>
                 </th>
                 <td className="px-4 py-3">
-                  <SportTag sport={p.sport} />
-                  {p.position && <p className="caption-5 text-muted">{p.position}</p>}
+                  {sportsOf(p).map((s) => (
+                    <div key={s}>
+                      <SportTag sport={s} />
+                      {positionIn(p, s) && <p className="caption-5 text-muted">{positionIn(p, s)}</p>}
+                    </div>
+                  ))}
                 </td>
                 <td className="w-56 px-4 py-3">
                   <div className="mb-1 flex items-baseline justify-between gap-2">
@@ -117,7 +122,7 @@ export function PlayerTable({ players, onSelect }: { players: PlayerStats[]; onS
                     {p.name}
                   </button>
                   <p className="caption-5 text-muted">
-                    {p.sport}{p.position ? `, ${p.position}` : ""}, age {p.age}
+                    {sportsText(p)}, age {p.age}
                   </p>
                 </div>
               </div>

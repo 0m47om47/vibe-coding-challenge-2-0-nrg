@@ -1,4 +1,4 @@
-import type { Sport } from "@/types";
+import type { Player, Sport } from "@/types";
 
 export interface StatField {
   key: string;
@@ -54,6 +54,15 @@ export const SCORE_STATS: Record<Sport, { keys: string[]; one: string; many: str
 /** "59.5 runs a match", or "No score". */
 export const averageText = (sport: Sport, average: number | null) =>
   average === null ? "No score" : `${average} ${average === 1 ? SCORE_STATS[sport].one : SCORE_STATS[sport].many} a match`;
+
+/** A player has a main sport and may have a second one. Same rules as backend/src/utils/sports.js. */
+export const sportsOf = (p: Pick<Player, "sport" | "secondSport">): Sport[] => (p.secondSport ? [p.sport, p.secondSport] : [p.sport]);
+export const plays = (p: Pick<Player, "sport" | "secondSport">, sport: Sport) => sportsOf(p).includes(sport);
+export const positionIn = (p: Pick<Player, "sport" | "secondSport" | "position" | "secondPosition">, sport: Sport) =>
+  sport === p.sport ? p.position : sport === p.secondSport ? p.secondPosition : undefined;
+/** "Cricket, Batsman and Kabaddi, Raider". */
+export const sportsText = (p: Pick<Player, "sport" | "secondSport" | "position" | "secondPosition">) =>
+  sportsOf(p).map((s) => (positionIn(p, s) ? `${s}, ${positionIn(p, s)}` : s)).join(" and ");
 
 // Positions per sport: the stats that matter for each one. Same table as POSITIONS in backend/src/constants.js.
 export const POSITIONS: Record<Sport, Record<string, string[]>> = {

@@ -3,7 +3,7 @@ import { CaretRight, Lock, PencilSimple, Warning } from "@phosphor-icons/react";
 import { Badge, SportTag, cx } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { POSITIONS, SCORE_STATS, SQUAD_SIZE, averageText, focusText, focusValue } from "@/lib/sportStats";
-import type { FocusStat, Sport, Squad, SquadStatus } from "@/types";
+import type { FocusStat, Sport, Squad, SquadElsewhere, SquadStatus } from "@/types";
 
 export const SquadBadge = ({ status }: { status: SquadStatus }) =>
   status === "draft" ? (
@@ -27,6 +27,23 @@ export function ShortNote({ sport, count }: { sport: Sport; count: number }) {
 }
 
 export const rankedBy = (sport: Sport) => `Ranked by average ${SCORE_STATS[sport].many} a match.`;
+
+/** Ready players of this sport who another squad already has that date, so they cannot be picked here. */
+export function ElsewhereList({ players }: { players: SquadElsewhere[] }) {
+  if (players.length === 0) return null;
+  return (
+    <ul aria-label="Already in another squad" className="border-t border-line">
+      {players.map((p) => (
+        <li key={p.playerId} className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-canvas px-4 py-3 first:border-t-0 sm:px-6">
+          <p className="title-3 text-ink-2">{p.playerName}</p>
+          <Badge tone="absent" icon={p.squadStatus === "locked" ? <Lock size={14} aria-hidden /> : <PencilSimple size={14} aria-hidden />}>
+            Already in the {p.squadSport} squad this date
+          </Badge>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** One squad in a list: date, sport, size and state. */
 export function SquadRow({ squad, href }: { squad: Squad; href: string }) {

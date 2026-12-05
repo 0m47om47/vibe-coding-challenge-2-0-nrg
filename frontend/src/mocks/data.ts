@@ -153,6 +153,7 @@ export function seedDb(): MockDb {
     const byName: Record<string, MockPlayer> = {};
     for (const [name, age, heightCm, weightKg] of squad.players) {
       const p: MockPlayer = { id: `p${players.length + 1}`, academyId: A, name, age, sport, ...positionOf(name), heightCm, weightKg, nationality: "India" };
+      if (name === "Dev") Object.assign(p, { secondSport: "Kabaddi", secondPosition: "Raider" }); // one player with two sports
       players.push(p);
       byName[name] = p;
       const username = name.toLowerCase();

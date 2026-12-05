@@ -74,7 +74,7 @@ All visibility rules live in the backend. The frontend hides things too, but cal
 | Ready is unchanged and a score never changes it | The ranking only reads `ready` from `services/stats.js` | Farhan is not Ready, so is not ranked |
 | Ordered by average match score, no score last, top 5 in | `compareCandidates` and `pickSquad`; the score per sport is `SCORE_STATS` in [`backend/src/constants.js`](backend/src/constants.js) (cricket: runs) | **Check 1:** pick Cricket: six are Ready, five are in, Amit is out |
 | Fewer than 5 Ready: a short squad, and the desk says so | `short` on every squad | **Check 2:** pick Volleyball: four names and a "Short squad" notice |
-| One squad per player per date | Checked first on every change, and held by a unique database index | **Check 3:** `PATCH` Dev into another sport's squad on the same date: **409** (the screens never offer another sport's player) |
+| One squad per player per date | Checked first on every change, and held by a unique database index | **Check 3:** pick the Cricket squad (Dev is in it), then open Kabaddi for the same date: Dev, who plays both, shows **"Already in the Cricket squad this date"**. Adding them through the API answers **409** |
 | A name can change until lock, then it stays | Writes only match `status: "draft"`; after lock, change, lock and discard answer **409** | **Check 4:** lock a squad, the change buttons go |
 | Phase 1 still holds | Session and match code is unchanged | **Check 5:** a closed session refuses marks; an absent player is refused on a match |
 | Scout sees the squad and averages, no non-Ready player | Filtered on the server in `GET /api/squads` | Scout → Trial squads |
@@ -224,6 +224,8 @@ Status codes are used as meant: 400 bad input, 401 not signed in, 403 wrong role
 cd backend && npm test             # unit and API tests (node --test)
 cd frontend && npm run typecheck   # TypeScript, no emit
 ```
+
+A player may have a **second sport** (Dev: Cricket and Kabaddi). Attendance and Ready are counted over both; match score and position are per sport.
 
 The API tests run all five Phase 2 checks through the real routes against a MongoDB held in memory (the first run downloads the MongoDB binary). The unit tests cover the squad ranking, the Ready rule, including the exact-75% boundary and integer maths, the attendance percentages, the "academy best" figures behind the radar, and Cloudinary request signing, which is checked against Cloudinary's documented example.
 

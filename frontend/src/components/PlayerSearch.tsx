@@ -6,6 +6,7 @@ import { MagnifyingGlass } from "@phosphor-icons/react";
 import { PlayerAvatar } from "@/components/PlayerAvatar";
 import { ReadyBadge, cx, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
+import { sportsOf } from "@/lib/sportStats";
 import type { PlayerStats } from "@/types";
 
 /**
@@ -113,7 +114,7 @@ export function PlayerSearch({ hrefFor }: { hrefFor: (id: string) => string }) {
                 <PlayerAvatar player={p} size="sm" />
                 <span className="min-w-0 flex-1">
                   <span className="body-4 block truncate text-ink">{p.name}</span>
-                  <span className="caption-5 text-muted">{p.sport}</span>
+                  <span className="caption-5 text-muted">{sportsOf(p).join(" and ")}</span>
                 </span>
                 <ReadyBadge ready={p.ready} />
               </li>

@@ -22,7 +22,7 @@ Out of scope, do not build: payments, video, mobile app, chat, WhatsApp, maps.
 
 ## Requirement status 
 
-**All requirements, Phase 1 and Phase 2, are met.** Checked on this branch against a local database: 42 backend tests pass, the trial squad browser flow passes on the real backend, and 66 browser checks of the earlier features pass with no page, console or server errors.
+**All requirements, Phase 1 and Phase 2, are met.** Checked on this branch against a local database: 44 backend tests pass, a two sport browser flow passes, the trial squad browser flow passes on the real backend, and 66 browser checks of the earlier features pass with no page, console or server errors.
 
 | Phase 2 requirement | Status | How it is shown (§9) |
 |---|---|---|
@@ -47,11 +47,12 @@ Out of scope, do not build: payments, video, mobile app, chat, WhatsApp, maps.
 - **Choosing the squad:** the top 5 are suggested and the coach can take players in or out before creating it, then swap, remove or add until lock (§3 Trial squads).
 - **Positions:** per-sport player positions, with squad screens showing the stats that matter for each position and an all-rounder's strongest one highlighted. Football and Hockey gained `tackles` and `saves` (§3 Positions).
 - **Sport colours:** one bright colour per sport on a colour coded sport bar (F15, F16).
+- **Second sport:** a player can play two sports, and a squad in one shows them as already taken in the other for that date (§3 Players, Trial squads).
 - **Phone layout:** compact squad rows and a one-row swipeable sport bar (F28).
 
 ### Before the live site shows this
 - Vercel deploys from `main` (§10). On the date above these changes are on `vc2p2` and not yet merged, so the checks above are for this branch, not the live site.
-- Run `npm run seed:missing` against the live database so existing seeded players get positions, tackles and saves. It only fills what is missing.
+- Run `npm run seed:missing` against the live database so existing seeded players get positions, tackles and saves, and Dev gets Kabaddi as a second sport. It only fills what is missing.
 - Photo upload was not part of the browser checks, because it sends files to Cloudinary.
 
 ---
@@ -139,7 +140,10 @@ These are the rules the code must follow. Marked **[decision]** where we chose a
 ### Players
 - Fields: name, age, sport. One academy, so no academy field.
 - Only the coach adds players. Adding a player also creates that player's login (username + password).
-- Each player has exactly one sport.
+- Each player has a main sport and **may have a second one** (different from the main one, run by the academy), set by the coach when adding the player or editing the profile; a player changing it gets 403.
+- **[decision]** With two sports a player is on the session rosters, match sheets, sport filter and squad rankings of both. **Attendance and Ready are one per player**, counted over both sports together. Match numbers, match score and position are per sport.
+- **[decision]** The second sport cannot be removed or changed while the player is in a draft squad of it (409). A locked squad keeps the name. Removing a sport stops its sessions and matches counting; the records stay. A player added to a sport does not join sessions already opened.
+- An academy cannot drop a sport that is anyone's main or second sport.
 - **Profile (all optional):** photo, height in cm, weight in kg, nationality. **[decision]** A player edits their own profile and photo. The coach edits anyone's. A scout cannot edit.
 - **Photos live in Cloudinary** (free account). The browser uploads straight to Cloudinary using a signature from our backend, then tells the backend the resulting URL. Photos never pass through Vercel, and the backend accepts only URLs from our own Cloudinary account and that player's own folder path.
 
@@ -194,14 +198,15 @@ Phase 1 rules above are unchanged. Squads only **read** Ready; a score never mak
 
 - Fewer than 5 Ready: the squad is those players and is marked **short**. No Ready player at all: no squad (422).
 - **[decision]** The top 5 are the suggestion. Before creating the squad the coach may take any Ready player in or out (1 to 5 names); fewer than 5 is marked short.
-- One squad per sport per date. **One squad per player per date**: bringing a player into a second squad on a date is refused (409). That check runs before the sport and Ready checks, so the refusal says why. A unique index backs it.
+- One squad per sport per date. **One squad per player per date**: bringing a player into a second squad on a date is refused (409), whether the first squad is a draft or locked. That check runs before the sport and Ready checks, so the refusal says why. A unique index backs it.
+- A player with two sports who is in one sport's squad is not in the other sport's ranking for that date. The coach's ranking and draft squad list them as **"Already in the X squad this date"** with no button, and the player's own card says which squad they are in.
 - A new squad is a **draft**: the coach can swap, remove or add a name (Ready players of the sport only), or discard it. **Locked**: nothing changes and it cannot be discarded (409).
 - **[decision]** Averages are saved on the squad when it is picked or changed, and frozen at lock.
 - **[decision]** Locking is refused (409) while a member is no longer Ready. A locked squad keeps its names even if someone later drops below Ready, but the scout no longer receives that player (and sees the squad as short).
 - **[decision]** Scouts and players see drafts as well as locked squads, labelled.
 
 ### Positions
-Optional, one per player, set by the **coach** (when adding a player or editing the profile; a player changing it gets 403). Table in `backend/src/constants.js` (`POSITIONS`) and `frontend/src/lib/sportStats.ts`; change both together.
+Optional, one per sport the player has (`position`, `secondPosition`), set by the **coach** (when adding a player or editing the profile; a player changing it gets 403). Table in `backend/src/constants.js` (`POSITIONS`) and `frontend/src/lib/sportStats.ts`; change both together.
 
 | Sport | Position → stat shown |
 |---|---|
@@ -296,6 +301,8 @@ interface Player {
   age: number;
   sport: Sport;
   position?: string;          // one of the sport's positions (§3). Absent when not set
+  secondSport?: Sport;        // optional, never the same as sport
+  secondPosition?: string;    // one of secondSport's positions
   photoUrl?: string;          // https Cloudinary URL. Absent when no photo
   heightCm?: number;          // whole number, 50 to 250. Absent when not set
   weightKg?: number;          // whole number, 10 to 250. Absent when not set
@@ -305,6 +312,8 @@ interface Player {
 // Sent to PATCH /api/players/:id. Every field optional. null clears the value.
 interface PlayerProfileUpdate {
   position?: string | null;   // coach only
+  secondSport?: Sport | null; // coach only
+  secondPosition?: string | null; // coach only
   photoUrl?: string | null;
   heightCm?: number | null;
   weightKg?: number | null;
@@ -380,11 +389,13 @@ interface FocusStat { key: string; average: number | null; highlight: boolean } 
 
 interface SquadCandidate { playerId: string; playerName: string; position?: string; focus: FocusStat[]; average: number | null; attendancePct: number; matchesPlayed: number }
 
-interface SquadDetail extends Squad { available: SquadCandidate[] }   // coach: Ready players who could be brought in. Empty once locked
+interface SquadDetail extends Squad { available: SquadCandidate[]; elsewhere: SquadElsewhere[] }   // coach: Ready players who could be brought in, and those already in another squad that date. Both empty once locked
 
-interface SquadPreview { date: string; sport: Sport; short: boolean; picks: SquadCandidate[]; out: SquadCandidate[]; squadId?: string }
+interface SquadElsewhere extends SquadCandidate { squadSport: Sport; squadStatus: "draft" | "locked" }
 
-interface SquadResult { id: string; date: string; sport: Sport; status: "draft" | "locked"; in: boolean; average: number | null }  // a player's own result
+interface SquadPreview { date: string; sport: Sport; short: boolean; picks: SquadCandidate[]; out: SquadCandidate[]; elsewhere: SquadElsewhere[]; squadId?: string }
+
+interface SquadResult { id: string; date: string; sport: Sport; status: "draft" | "locked"; in: boolean; average: number | null; elsewhere?: Sport }  // a player's own result. elsewhere: out here, in that sport's squad the same date
 
 interface ApiError {
   error: string;              // human-readable message, the frontend shows it as-is
@@ -412,8 +423,8 @@ All under `/api`. JSON in, JSON out. Errors always use the `ApiError` shape. Aut
 |---|---|---|---|---|
 | GET | `/api/players` | coach, scout, player | – | 200 `{ players: PlayerStats[] }`. **Coach: all. Scout: only ready. Player: array with only themselves.** Optional `?sport=` |
 | GET | `/api/players/:id` | coach, scout, player | – | 200 `{ player: PlayerStats }`. Scout/player rules above → 404 |
-| POST | `/api/players` | coach | `{ name, age, sport, position?, username, password }` | 201 `{ player: Player }`. 409 if username taken, 400 on bad input |
-| GET | `/api/players/:id/history` | coach, scout, player | – | 200 `{ history: PlayerHistory }`. Same rules as `GET /api/players/:id` (scout: Ready only, player: own only, else 404) |
+| POST | `/api/players` | coach | `{ name, age, sport, position?, secondSport?, secondPosition?, username, password }` | 201 `{ player: Player }`. 409 if username taken, 400 on bad input |
+| GET | `/api/players/:id/history` | coach, scout, player | – | 200 `{ history: PlayerHistory }`. Optional `?sport=` (one of the player's sports, default the main one, else 400) picks whose matches and academy best are returned; sessions cover both. Same rules as `GET /api/players/:id` (scout: Ready only, player: own only, else 404) |
 | PATCH | `/api/players/:id` | coach (any), player (own only) | `PlayerProfileUpdate` | 200 `{ player: PlayerStats }`. 400 on bad input or a `photoUrl` that is not this player's Cloudinary URL. 403 scout. 404 player editing someone else |
 | POST | `/api/players/:id/photo-signature` | coach (any), player (own only) | – | 200 `{ ticket: PhotoUploadTicket }`. 503 if Cloudinary is not configured. 403 scout. 404 player asking for someone else |
 
@@ -518,6 +529,7 @@ frontend/
 - [x] B14. Scout access: `email` and `status` on `User`, `POST /api/auth/register-scout`, login by email with the pending 403, `/api/users/scouts` routes, scouts re-checked against the database on every request. Seed adds a pending scout `new.scout@example.com` / `scout123`.
 - [x] B15. Academies: `Academy` model, `academyId` on users, players, sessions and matches (session uniqueness is per academy), every route scoped to the signed-in academy, `register-academy`, `/api/academies`, `/api/academy`, coach accounts, scout sign-up per academy, account and academy re-read on every request. Seed adds Ranchi Hockey Academy; `npm run migrate:academies` links data from before academies to Dumka Sports Academy without deleting anything.
 - [x] B16. Trial squads (Phase 2): `Squad` model, `SCORE_STATS`, `services/squad.js`, `/api/squads` routes, unit and API tests (dev dependency `mongodb-memory-server-core`, which downloads a MongoDB binary on first test run, not on install). Seed adds Rohan, Sneha, Meera, Amit (cricket) and Ritu, Sameer (volleyball).
+- [x] B18. Second sport (`secondSport`, `secondPosition`, `utils/sports.js`) across players, sessions, matches, stats and squads; `elsewhere` lists on squads; history by sport. `seed:missing` gives Dev Kabaddi as a second sport.
 - [x] B17. Player positions (`Player.position`, `POSITIONS`), `tackles` and `saves` for Football and Hockey, position stats on squads. `seed:missing` fills in seeded positions, tackles and saves where missing.
 - [x] B10. Deploy `backend/` to Vercel, set env vars, run seed against Atlas.
 
@@ -558,6 +570,7 @@ Independent from day one: work with `NEXT_PUBLIC_USE_MOCKS=true` until the backe
 - [x] F17. Coach sidebar: new "Profiles" section (`/coach/profiles`) for profile management. Creating players moved out of Players, which is now a view. Edit links open the profile with the editor already open.
 - [x] F26. Trial squads: coach `/coach/squads` (date and sport, ranking with the top 5 taken in, Take in / Take out on each row, Reset and Clear, short notice, pick) and `/coach/squads/[id]` (swap, remove, add, lock or discard with a confirm step); scout `/scout/squads`; player "Trial squad" card on `/me`. The sport bar applies. Mocks follow the same rules (`mocks/squads.ts`, demo storage key `academy-mock-db-v7`). Also fixed: profile charts now shrink when an open window gets narrower.
 - [x] F27. Positions: select on Add player and (coach) in the profile editor, shown on profiles and player lists; position tags with the highlighted stat on the coach and scout squad screens. Demo storage key `academy-mock-db-v7`.
+- [x] F29. Second sport: fields on Add player and (coach) profile editor, both sports on lists, search and profile, a "Match numbers for" switch on a two sport profile, "Already in the X squad this date" rows on the ranking and draft squad, and the reason on the player's squad card. Demo storage key `academy-mock-db-v8`.
 - [x] F28. Phone layout for squads: each row has the name, attendance ("att.") and button on one line and the position stats below at full width; only the highlighted stat is tinted; no In/Out badge while choosing; Reset shows only after a change; shorter instructions. On phones the sport bar is one swipeable row with a faded right edge that keeps the chosen sport in view.
 - [x] F9. Deploy `frontend/` to Vercel with `BACKEND_URL` set. This is the live URL we submit: https://vibe-coding-challenge-2-0-nrg.vercel.app/
 
@@ -573,7 +586,7 @@ Academies: **Dumka Sports Academy** (Dumka, all 7 sports) holds everything below
 
 Dumka accounts: `coach / coach123`, `scout / scout123`, a pending scout `new.scout@example.com / scout123` (full seed only, for showing the approval flow), and one login per player: lowercase first name, password name + `123` (for example `dev / dev123`).
 
-22 players in 7 sports, each on 4 closed sessions with real match stat lines: Football (Aarav, Bina, Chandan), Cricket (Dev, Esha, Farhan, Rohan, Sneha, Meera, Amit), Badminton (Gita, Harsh), Volleyball (Indu, Jay, Ritu, Sameer), Kabaddi (Kiran, Lakshmi), Hockey (Manoj, Nisha), Table Tennis (Omkar, Pooja). Not Ready: Chandan, Farhan, Harsh, Lakshmi. The Football table below is the one the four checks use.
+22 players in 7 sports, each on 4 closed sessions with real match stat lines: Football (Aarav, Bina, Chandan), Cricket (Dev, Esha, Farhan, Rohan, Sneha, Meera, Amit), Badminton (Gita, Harsh), Volleyball (Indu, Jay, Ritu, Sameer), Kabaddi (Kiran, Lakshmi), Hockey (Manoj, Nisha), Table Tennis (Omkar, Pooja). Not Ready: Chandan, Farhan, Harsh, Lakshmi. **Dev also plays Kabaddi** (Raider) as a second sport, with no Kabaddi sessions or matches yet. The Football table below is the one the four checks use.
 
 Football. Sessions (all closed): 2026-10-25, 2026-10-27, 2026-10-29, 2026-11-01. Matches: 2026-10-29 and 2026-11-01.
 
@@ -595,6 +608,8 @@ How each check is shown:
 3. **Second sport, same day.** With Dev in the Cricket squad, `PATCH /api/squads/<another sport's squad that date>` with `{ "in": "<Dev's id>" }` answers 409. The screens never offer another sport's player, so this one is shown through the API.
 4. **After lock.** Lock a squad: the change buttons go, and `PATCH`, `lock` and `DELETE` answer 409.
 5. **Phase 1 still holds.** A closed session refuses new marks (409); an absent player is refused on a match (422).
+
+**Two sports on screen:** pick the Cricket squad with Dev in it, then open the Kabaddi ranking for the same date: Dev is listed as "Already in the Cricket squad this date" and cannot be taken in.
 
 All five run automatically in `backend/test/squads.api.test.js`.
 

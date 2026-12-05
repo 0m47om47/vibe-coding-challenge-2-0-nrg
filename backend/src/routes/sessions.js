@@ -1,3 +1,4 @@
+import { playsFilter } from "../utils/sports.js";
 import { Router } from "express";
 import Player from "../models/Player.js";
 import Session from "../models/Session.js";
@@ -47,7 +48,7 @@ router.post("/", async (req, res) => {
   const exists = () => new HttpError(409, `A ${sport} session already exists on ${date}.`);
   if (await Session.exists({ academyId: req.user.academyId, sport, date })) throw exists();
 
-  const roster = await Player.find({ academyId: req.user.academyId, sport }).sort({ name: 1 }).select("_id");
+  const roster = await Player.find({ academyId: req.user.academyId, ...playsFilter(sport) }).sort({ name: 1 }).select("_id");
   let created;
   try {
     created = await Session.create({

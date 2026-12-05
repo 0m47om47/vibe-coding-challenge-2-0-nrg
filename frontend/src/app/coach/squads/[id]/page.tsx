@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowLeft, Lock, Trash } from "@phosphor-icons/react";
-import { FocusStats, ShortNote, SquadBadge, focusSummary, rankedBy } from "@/components/Squad";
+import { ElsewhereList, FocusStats, ShortNote, SquadBadge, focusSummary, rankedBy } from "@/components/Squad";
 import { Badge, Button, Card, ErrorNote, ListSkeleton, PageHeader, cx, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -150,6 +150,7 @@ export default function SquadPage() {
                 </li>
               ))}
             </ol>
+            <ElsewhereList players={squad.elsewhere} />
             {draft && squad.members.length < SQUAD_SIZE && squad.available.length > 0 && (
               <div className="flex flex-col gap-2 border-t border-line p-4 sm:flex-row sm:items-center">
                 <select aria-label="Add a player" className={cx(inputClass, "sm:max-w-sm")} value={addIn} onChange={(e) => setAddIn(e.target.value)}>

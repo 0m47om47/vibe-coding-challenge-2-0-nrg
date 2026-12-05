@@ -1,6 +1,6 @@
 // Demo mode for the trial squad routes: the same rules as backend/src/routes/squads.js and services/squad.js.
-import { POSITIONS, SCORE_STATS, SPORT_STATS, SQUAD_SIZE } from "@/lib/sportStats";
-import { SPORTS, type FocusStat, type PlayerStats, type Squad, type SquadCandidate, type SquadDetail, type Sport } from "@/types";
+import { POSITIONS, SCORE_STATS, SPORT_STATS, SQUAD_SIZE, plays, positionIn, sportsOf } from "@/lib/sportStats";
+import { SPORTS, type FocusStat, type PlayerStats, type Squad, type SquadCandidate, type SquadDetail, type SquadElsewhere, type Sport } from "@/types";
 import type { MockAcademy, MockDb, MockPlayer, MockSquad, MockUser } from "./data";
 import type { MockResponse } from "./server";
 
@@ -62,7 +62,7 @@ function focusStats(sport: Sport, position: string | undefined, mine: Record<str
 // Every player of the sport with their average match score, best first.
 function ranking(c: Context, sport: Sport): Ranked[] {
   const keys = SCORE_STATS[sport].keys;
-  const players = c.d.players.filter((p) => p.sport === sport);
+  const players = c.d.players.filter((p) => plays(p, sport));
   const averages = new Map(players.map((p) => [p.id, statAverages(c, sport, p.id)]));
   const best: Record<string, number> = {};
   for (const row of averages.values()) for (const [k, v] of Object.entries(row)) best[k] = Math.max(best[k] ?? 0, v);
@@ -78,15 +78,22 @@ function ranking(c: Context, sport: Sport): Ranked[] {
         total += recorded.reduce((n, k) => n + stats[k], 0);
         played++;
       }
-      const focus = focusStats(sport, p.position, averages.get(p.id)!, best);
-      return { ...c.stats(p), average: played ? Math.round((total / played) * 100) / 100 : null, focus };
+      const position = positionIn(p, sport); // the one held in this sport
+      const focus = focusStats(sport, position, averages.get(p.id)!, best);
+      return { ...c.stats(p), position, average: played ? Math.round((total / played) * 100) / 100 : null, focus };
     })
     .sort(compare);
 }
 
-// Ids already in a squad on this date, with that squad's sport, leaving one squad out.
+// Who is already in a squad on this date, leaving one squad out.
 const takenOn = (c: Context, date: string, exceptId?: string) =>
-  new Map(c.d.squads.filter((s) => s.date === date && s.id !== exceptId).flatMap((s) => s.members.map((m) => [m.playerId, s.sport] as const)));
+  new Map(c.d.squads.filter((s) => s.date === date && s.id !== exceptId).flatMap((s) => s.members.map((m) => [m.playerId, s] as const)));
+
+// Ready players of the sport who cannot be picked because another squad already has them that date.
+const elsewhere = (ranked: Ranked[], taken: Map<string, MockSquad>): SquadElsewhere[] =>
+  ranked
+    .filter((p) => p.ready && taken.has(p.id))
+    .map((p) => ({ ...candidate(p), squadSport: taken.get(p.id)!.sport, squadStatus: taken.get(p.id)!.status }));
 
 const candidate = (p: Ranked): SquadCandidate => ({
   playerId: p.id,
@@ -118,8 +125,10 @@ function squadOut(c: Context, s: MockSquad): Squad {
 function detail(c: Context, s: MockSquad): { squad: SquadDetail } {
   const taken = takenOn(c, s.date, s.id);
   const inSquad = new Set(s.members.map((m) => m.playerId));
-  const available = s.status === "draft" ? ranking(c, s.sport).filter((p) => p.ready && !inSquad.has(p.id) && !taken.has(p.id)) : [];
-  return { squad: { ...squadOut(c, s), available: available.map(candidate) } };
+  const draft = s.status === "draft";
+  const ranked = ranking(c, s.sport);
+  const available = draft ? ranked.filter((p) => p.ready && !inSquad.has(p.id) && !taken.has(p.id)) : [];
+  return { squad: { ...squadOut(c, s), available: available.map(candidate), elsewhere: draft ? elsewhere(ranked, taken) : [] } };
 }
 
 const isDate = (v: unknown): v is string => {
@@ -136,12 +145,12 @@ function checkSportAndDate(c: Context, sport: unknown, date: unknown): MockRespo
 }
 
 // The same refusals as assertPickable in the backend. One squad per player per date is checked first.
-function unpickable(c: Context, sport: Sport, date: string, playerId: string, ranked: Ranked[], taken: Map<string, Sport>): MockResponse | null {
+function unpickable(c: Context, sport: Sport, date: string, playerId: string, ranked: Ranked[], taken: Map<string, MockSquad>): MockResponse | null {
   const player = c.d.players.find((p) => p.id === playerId);
   if (!player) return fail(404, "Player not found.");
-  const other = taken.get(playerId);
+  const other = taken.get(playerId)?.sport;
   if (other) return fail(409, `${player.name} is already in the ${other} squad on ${date}. A player can be in only one squad per date.`);
-  if (player.sport !== sport) return fail(400, `${player.name} plays ${player.sport}, not ${sport}.`);
+  if (!plays(player, sport)) return fail(400, `${player.name} plays ${sportsOf(player).join(" and ")}, not ${sport}.`);
   if (!ranked.find((p) => p.id === playerId)?.ready) return fail(400, `${player.name} is not Ready, so cannot be in a squad.`);
   return null;
 }
@@ -160,14 +169,25 @@ export function squadRequest(c: Context): MockResponse {
     if (me.role !== "player") return forbidden();
     const player = d.players.find((p) => p.id === me.playerId);
     if (!player) return ok({ results: [] });
-    const today = ranking(c, player.sport).find((p) => p.id === player.id)?.average ?? null;
+    const sports = sportsOf(player);
+    const today = new Map(sports.map((s) => [s, ranking(c, s).find((p) => p.id === player.id)?.average ?? null]));
+    const has = (s: MockSquad) => s.members.some((m) => m.playerId === player.id);
     const results = d.squads
-      .filter((s) => s.sport === player.sport)
+      .filter((s) => sports.includes(s.sport) || has(s))
       .sort(newestFirst)
       .map((s) => {
         const member = s.members.find((m) => m.playerId === player.id);
         const saved = member ?? s.others.find((m) => m.playerId === player.id);
-        return { id: s.id, date: s.date, sport: s.sport, status: s.status, in: !!member, average: saved ? saved.average : today };
+        const other = member ? undefined : d.squads.find((o) => o.date === s.date && has(o));
+        return {
+          id: s.id,
+          date: s.date,
+          sport: s.sport,
+          status: s.status,
+          in: !!member,
+          average: saved ? saved.average : (today.get(s.sport) ?? null),
+          ...(other ? { elsewhere: other.sport } : {}),
+        };
       });
     return ok({ results });
   }
@@ -181,7 +201,8 @@ export function squadRequest(c: Context): MockResponse {
     if (bad) return bad;
     const existing = d.squads.find((s) => s.sport === sport && s.date === date);
     const taken = takenOn(c, date, existing?.id);
-    const pool = ranking(c, sport).filter((p) => p.ready && !taken.has(p.id));
+    const ranked = ranking(c, sport);
+    const pool = ranked.filter((p) => p.ready && !taken.has(p.id));
     return ok({
       preview: {
         date,
@@ -189,6 +210,7 @@ export function squadRequest(c: Context): MockResponse {
         short: pool.length < SQUAD_SIZE,
         picks: pool.slice(0, SQUAD_SIZE).map(candidate),
         out: pool.slice(SQUAD_SIZE).map(candidate),
+        elsewhere: elsewhere(ranked, taken),
         ...(existing ? { squadId: existing.id } : {}),
       },
     });

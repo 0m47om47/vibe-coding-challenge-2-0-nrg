@@ -6,7 +6,7 @@ import { UsersThree } from "@phosphor-icons/react";
 import { useAuth } from "@/components/AuthProvider";
 import { useSportFilter } from "@/components/SportFilter";
 import { SportSelect } from "@/components/SportSelect";
-import { FocusStats, ShortNote, SquadRow, rankedBy } from "@/components/Squad";
+import { ElsewhereList, FocusStats, ShortNote, SquadRow, rankedBy } from "@/components/Squad";
 import { Badge, Button, Card, EmptyState, ErrorNote, Field, LinkButton, ListSkeleton, PageHeader, cx, inputClass } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { pctLabel, todayISO } from "@/lib/format";
@@ -168,6 +168,7 @@ export default function SquadsPage() {
                   </ol>
                 </>
               )}
+              <ElsewhereList players={p.elsewhere} />
               {(p.squadId || p.picks.length > 0) && (
                 <div className="flex flex-col gap-3 border-t border-line p-4 sm:px-6">
                   {formError && <ErrorNote>{formError}</ErrorNote>}

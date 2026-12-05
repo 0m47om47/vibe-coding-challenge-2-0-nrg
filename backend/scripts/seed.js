@@ -116,6 +116,18 @@ const PLAYER_POSITIONS = {
   Sahil: "Goalkeeper", Tanvi: "Defender",
 };
 
+// One player with two sports, to show that a squad in one sport takes them out of the other that day.
+const SECOND_SPORTS = { Dev: { secondSport: "Kabaddi", secondPosition: "Raider" } };
+
+async function addSecondSports(academyId) {
+  const added = [];
+  for (const [name, second] of Object.entries(SECOND_SPORTS)) {
+    const r = await Player.updateOne({ academyId, name, sport: { $ne: second.secondSport }, secondSport: { $exists: false } }, { $set: second });
+    if (r.modifiedCount) added.push(`${name} (${second.secondSport})`);
+  }
+  return added;
+}
+
 // For a database seeded before positions, tackles and saves existed: fills them in only where they are missing.
 async function fillPositions() {
   let filled = 0;
@@ -251,6 +263,10 @@ if (!emptyOnly && !haveRanchi) {
 
   report.push("Ranchi Hockey Academy (a coach and 2 players)");
 }
+
+const dumkaNow = await Academy.findOne({ nameKey: "dumka sports academy" }).lean();
+const seconds = dumkaNow ? await addSecondSports(dumkaNow._id) : [];
+if (seconds.length) report.push(`a second sport for ${seconds.join(", ")}`);
 
 if (addMissing) {
   const filled = await fillPositions();

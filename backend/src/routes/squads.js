@@ -7,6 +7,7 @@ import { getPlayerStats } from "../services/stats.js";
 import { compareCandidates, pickSquad, withAverages } from "../services/squad.js";
 import { SQUAD_SIZE } from "../constants.js";
 import { HttpError } from "../utils/httpError.js";
+import { plays, playsFilter, sportsOf } from "../utils/sports.js";
 import { assertAcademySport } from "../utils/academy.js";
 import { assertBody, assertDate, assertSport, assertObjectId, isObjectId } from "../utils/validate.js";
 
@@ -21,17 +22,21 @@ const alreadyPicked = (name, sport, date) =>
 // Everyone of one sport in the academy, with Ready (from stats.js) and their average score.
 async function sportTable(academyId, sport) {
   const [players, matches] = await Promise.all([
-    getPlayerStats({ academyId, sport }),
+    getPlayerStats({ academyId, ...playsFilter(sport) }),
     Match.find({ academyId, sport }).lean(),
   ]);
   return { players, matches, ranked: withAverages(sport, players, matches) };
 }
 
-// Ids already in a squad of this academy on this date, leaving one squad out.
+// Who is already in a squad of this academy on this date, leaving one squad out: Map id -> { sport, status }.
 async function takenOn(academyId, date, exceptId) {
   const squads = await Squad.find({ academyId, date, ...(exceptId ? { _id: { $ne: exceptId } } : {}) }).lean();
-  return new Map(squads.flatMap((s) => s.members.map((m) => [String(m.player), s.sport])));
+  return new Map(squads.flatMap((s) => s.members.map((m) => [String(m.player), { sport: s.sport, status: s.status }])));
 }
+
+// Everyone named on these squads, even one who has since dropped the squad's sport.
+const memberStats = (academyId, squads) =>
+  getPlayerStats({ academyId, _id: { $in: squads.flatMap((s) => s.members.map((m) => m.player)) } });
 
 const candidateJSON = (p) => ({
   playerId: p.id,
@@ -43,6 +48,12 @@ const candidateJSON = (p) => ({
   matchesPlayed: p.matchesPlayed,
 });
 
+// Ready players of the sport who cannot be picked because another squad already has them that date.
+const elsewhereJSON = (ranked, taken) =>
+  ranked
+    .filter((p) => p.ready && taken.has(p.id))
+    .map((p) => ({ ...candidateJSON(p), squadSport: taken.get(p.id).sport, squadStatus: taken.get(p.id).status }));
+
 /**
  * Refuses a player who may not join a squad of this sport on this date. `ranked` is the sport's table,
  * `taken` the ids already in another squad that date. One squad per player per date is checked first.
@@ -50,8 +61,8 @@ const candidateJSON = (p) => ({
 async function assertPickable({ academyId, sport, date }, playerId, ranked, taken) {
   const player = await Player.findOne({ _id: playerId, academyId }).lean();
   if (!player) throw new HttpError(404, "Player not found.");
-  if (taken.has(playerId)) throw alreadyPicked(player.name, taken.get(playerId), date);
-  if (player.sport !== sport) throw new HttpError(400, `${player.name} plays ${player.sport}, not ${sport}.`);
+  if (taken.has(playerId)) throw alreadyPicked(player.name, taken.get(playerId).sport, date);
+  if (!plays(player, sport)) throw new HttpError(400, `${player.name} plays ${sportsOf(player).join(" and ")}, not ${sport}.`);
   if (!ranked.find((p) => p.id === playerId)?.ready) throw new HttpError(400, `${player.name} is not Ready, so cannot be in a squad.`);
   return player;
 }
@@ -98,12 +109,21 @@ function squadJSON(squad, players, role) {
 
 // What the coach gets for one squad: the squad, and who could still be brought in.
 async function coachDetail(squad) {
-  const { players, ranked } = await sportTable(squad.academyId, squad.sport);
-  const taken = await takenOn(squad.academyId, squad.date, squad._id);
+  const [{ ranked }, players, taken] = await Promise.all([
+    sportTable(squad.academyId, squad.sport),
+    memberStats(squad.academyId, [squad]),
+    takenOn(squad.academyId, squad.date, squad._id),
+  ]);
   const inSquad = new Set(squad.members.map((m) => String(m.player)));
-  const available =
-    squad.status === "draft" ? ranked.filter((p) => p.ready && !inSquad.has(p.id) && !taken.has(p.id)) : [];
-  return { squad: { ...squadJSON(squad, players, "coach"), available: available.map(candidateJSON) } };
+  const draft = squad.status === "draft";
+  const available = draft ? ranked.filter((p) => p.ready && !inSquad.has(p.id) && !taken.has(p.id)) : [];
+  return {
+    squad: {
+      ...squadJSON(squad, players, "coach"),
+      available: available.map(candidateJSON),
+      elsewhere: draft ? elsewhereJSON(ranked, taken) : [],
+    },
+  };
 }
 
 async function findSquad(req) {
@@ -118,9 +138,7 @@ router.get("/", requireRole("coach", "scout"), async (req, res) => {
   if (req.query.sport !== undefined) filter.sport = assertSport(req.query.sport);
   if (req.query.date !== undefined) filter.date = assertDate(req.query.date);
   const squads = await Squad.find(filter).sort({ date: -1, createdAt: -1 }).lean();
-  const players = squads.length
-    ? await getPlayerStats({ academyId: req.user.academyId, sport: { $in: [...new Set(squads.map((s) => s.sport))] } })
-    : [];
+  const players = squads.length ? await memberStats(req.user.academyId, squads) : [];
   res.json({ squads: squads.map((s) => squadJSON(s, players, req.user.role)) });
 });
 
@@ -128,13 +146,12 @@ router.get("/", requireRole("coach", "scout"), async (req, res) => {
 router.get("/preview", coachOnly, async (req, res) => {
   const date = assertDate(req.query.date);
   const sport = assertAcademySport(req, req.query.sport);
-  const [{ players, matches }, existing, taken] = await Promise.all([
-    sportTable(req.user.academyId, sport),
-    Squad.findOne({ academyId: req.user.academyId, sport, date }).lean(),
-    takenOn(req.user.academyId, date),
-  ]);
+  const existing = await Squad.findOne({ academyId: req.user.academyId, sport, date }).lean();
   // For an existing squad the ranking is shown as it would be picked today, ignoring that squad itself.
-  if (existing) for (const m of existing.members) taken.delete(String(m.player));
+  const [{ players, matches, ranked }, taken] = await Promise.all([
+    sportTable(req.user.academyId, sport),
+    takenOn(req.user.academyId, date, existing?._id),
+  ]);
   const { picks, out, short } = pickSquad(sport, players, matches, new Set(taken.keys()));
   res.json({
     preview: {
@@ -143,6 +160,7 @@ router.get("/preview", coachOnly, async (req, res) => {
       short,
       picks: picks.map(candidateJSON),
       out: out.map(candidateJSON),
+      elsewhere: elsewhereJSON(ranked, taken),
       ...(existing ? { squadId: String(existing._id) } : {}),
     },
   });
@@ -153,22 +171,28 @@ router.get("/mine", requireRole("player"), async (req, res) => {
   const { academyId, playerId } = req.user;
   const player = isObjectId(playerId) ? await Player.findOne({ _id: playerId, academyId }).lean() : null;
   if (!player) return res.json({ results: [] });
-  const [squads, { ranked }] = await Promise.all([
-    Squad.find({ academyId, sport: player.sport }).sort({ date: -1, createdAt: -1 }).lean(),
-    sportTable(academyId, player.sport),
+  const sports = sportsOf(player);
+  const [squads, ...tables] = await Promise.all([
+    Squad.find({ academyId, $or: [{ sport: { $in: sports } }, { "members.player": playerId }] })
+      .sort({ date: -1, createdAt: -1 })
+      .lean(),
+    ...sports.map((s) => sportTable(academyId, s)),
   ]);
-  const today = ranked.find((p) => p.id === playerId)?.average ?? null;
+  const today = new Map(sports.map((s, i) => [s, tables[i].ranked.find((p) => p.id === playerId)?.average ?? null]));
+  const has = (s) => s.members.some((m) => String(m.player) === playerId);
   res.json({
     results: squads.map((s) => {
       const member = s.members.find((m) => String(m.player) === playerId);
       const saved = member ?? s.others.find((m) => String(m.player) === playerId);
+      const other = member ? undefined : squads.find((o) => o.date === s.date && has(o)); // their squad that day
       return {
         id: String(s._id),
         date: s.date,
         sport: s.sport,
         status: s.status,
         in: Boolean(member),
-        average: saved ? (saved.average ?? null) : today, // not saved: they joined after the squad was
+        average: saved ? (saved.average ?? null) : (today.get(s.sport) ?? null), // not saved: they joined after the squad was
+        ...(other ? { elsewhere: other.sport } : {}),
       };
     }),
   });
