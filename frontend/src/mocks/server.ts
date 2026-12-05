@@ -3,6 +3,7 @@
 import { SPORTS } from "@/types";
 import { SPORT_STATS } from "@/lib/sportStats";
 import type { AcademySummary, Mark, Player, PlayerStats, PracticeSession, Match, SessionUser, Sport } from "@/types";
+import { squadRequest } from "./squads";
 import { seedDb, type MockAcademy, type MockDb, type MockPlayer, type MockSession, type MockMatch, type MockUser } from "./data";
 
 export interface MockResponse {
@@ -10,7 +11,7 @@ export interface MockResponse {
   body: unknown;
 }
 
-const DB_KEY = "academy-mock-db-v5";
+const DB_KEY = "academy-mock-db-v6";
 const USER_KEY = "academy-mock-user";
 
 const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
@@ -80,6 +81,7 @@ function scoped(db: MockDb, academyId: string): MockDb {
     players: db.players.filter((p) => p.academyId === academyId),
     sessions: db.sessions.filter((s) => s.academyId === academyId),
     matches: db.matches.filter((m) => m.academyId === academyId),
+    squads: db.squads.filter((s) => s.academyId === academyId),
     seq: db.seq,
   };
 }
@@ -435,6 +437,16 @@ export async function mockRequest(method: string, path: string, body?: unknown):
       const { academyId: _a, ...out } = player;
       return ok({ player: out }, 201);
     }
+  }
+
+  // ---- trial squads
+  if (seg[0] === "squads") {
+    return squadRequest({
+      method, seg, q, body: b, me, db, d, academy,
+      stats: (p) => statsFor(d, p),
+      newId: () => nextId(db, "q"),
+      save: () => saveDb(db),
+    });
   }
 
   // ---- everything below is coach only

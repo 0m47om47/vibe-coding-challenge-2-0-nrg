@@ -12,6 +12,7 @@ A web desk for sports academies. Each academy signs up on its own and only ever 
 - The coach runs practice sessions and marks who came.
 - The coach records matches and each player's score.
 - The app works out who is **Ready** (for a trial), and shows it to a scout.
+- **Phase 2:** the coach picks a **trial squad** of 5 for one sport on one date, from Ready players.
 
 Three kinds of login: **coach**, **player**, **scout**.
 
@@ -141,6 +142,27 @@ The table lives in `backend/src/constants.js` (`SPORT_STATS`) and `frontend/src/
   - Compare with integers to avoid float bugs: `held > 0 && present * 4 >= held * 3`.
   - Exactly 75% counts as Ready.
 
+### Trial squads (Phase 2)
+Phase 1 rules above are unchanged. Squads only **read** Ready; a score never makes anyone Ready.
+- A squad is **5 players of one sport for one date**, picked from Ready players of that sport only.
+- **Order:** average match score in that sport, highest first; no score comes last. **[decision]** Ties: better attendance, then name. The top 5 are in, the rest are out.
+- **[decision]** Match score = these stats added up, averaged over the player's matches that recorded them (kept to 2 decimals). Table in `backend/src/constants.js` (`SCORE_STATS`) and `frontend/src/lib/sportStats.ts`; change both together.
+
+| Sport | Match score |
+|---|---|
+| Football, Hockey | `goals` |
+| Cricket | `runs` |
+| Volleyball | `points` |
+| Badminton, Table Tennis | `pointsWon` |
+| Kabaddi | `raidPoints` + `tacklePoints` |
+
+- Fewer than 5 Ready: the squad is those players and is marked **short**. No Ready player at all: no squad (422).
+- One squad per sport per date. **One squad per player per date**: bringing a player into a second squad on a date is refused (409). That check runs before the sport and Ready checks, so the refusal says why. A unique index backs it.
+- A new squad is a **draft**: the coach can swap, remove or add a name (Ready players of the sport only), or discard it. **Locked**: nothing changes and it cannot be discarded (409).
+- **[decision]** Averages are saved on the squad when it is picked or changed, and frozen at lock.
+- **[decision]** Locking is refused (409) while a member is no longer Ready. A locked squad keeps its names even if someone later drops below Ready, but the scout no longer receives that player (and sees the squad as short).
+- **[decision]** Scouts and players see drafts as well as locked squads, labelled.
+
 ### Academies, accounts and scout access
 - **[decision]** Many academies share one app. Every user, player, session and match belongs to exactly one academy (`academyId`), and every query is scoped to the signed-in user's academy. Another academy's records answer 404, as if they did not exist.
 - **[decision]** Anyone can register a new academy from the sign-in page (`/register-academy`): academy name (unique, ignoring case and spaces), town (optional), the sports it runs (at least one), and the first coach's username and password. The academy is live at once and that coach is signed in.
@@ -155,9 +177,9 @@ The table lives in `backend/src/constants.js` (`SPORT_STATS`) and `frontend/src/
 ### Who sees what (enforced in the backend, not just hidden in the UI)
 | Role | Can see | Can do |
 |---|---|---|
-| coach | everything | add players, edit any player's profile and photo, open/mark/close sessions, record matches |
-| scout | **only Ready players** (with their stats and photos) | nothing else, read-only |
-| player | **only their own row** | edit their own profile and photo, nothing else |
+| coach | everything | add players, edit any player's profile and photo, open/mark/close sessions, record matches, pick, change and lock trial squads |
+| scout | **only Ready players** (with their stats and photos), and trial squads with each Ready member's average | nothing else, read-only |
+| player | **only their own row**, and for each squad of their sport: in or out, and their own average | edit their own profile and photo, nothing else |
 
 Calling an API you are not allowed to use returns 401 (not logged in) or 403 (wrong role). A scout asking for a non-Ready player, or a player asking for someone else (including trying to edit them), gets 404.
 
@@ -289,6 +311,24 @@ interface Match {
   scores: ScoreEntry[];
 }
 
+// Trial squads (Phase 2)
+interface Squad {
+  id: string;
+  date: string;               // YYYY-MM-DD
+  sport: Sport;
+  status: "draft" | "locked";
+  short: boolean;             // fewer than 5 members shown
+  members: { playerId: string; playerName: string; average: number | null; ready: boolean }[]; // best average first. null = no score. A scout only gets ready ones
+}
+
+interface SquadCandidate { playerId: string; playerName: string; average: number | null; attendancePct: number; matchesPlayed: number }
+
+interface SquadDetail extends Squad { available: SquadCandidate[] }   // coach: Ready players who could be brought in. Empty once locked
+
+interface SquadPreview { date: string; sport: Sport; short: boolean; picks: SquadCandidate[]; out: SquadCandidate[]; squadId?: string }
+
+interface SquadResult { id: string; date: string; sport: Sport; status: "draft" | "locked"; in: boolean; average: number | null }  // a player's own result
+
 interface ApiError {
   error: string;              // human-readable message, the frontend shows it as-is
   details?: unknown;          // e.g. { refused: [{ playerId, playerName, reason }] }
@@ -336,6 +376,18 @@ All under `/api`. JSON in, JSON out. Errors always use the `ApiError` shape. Aut
 | GET | `/api/matches/eligible?date=&sport=` | coach | – | 200 `{ players: Player[] }`: who was present that day, to build the sheet |
 | POST | `/api/matches` | coach | `{ date, sport, opponent, scores: [{ playerId, stats: { [key]: number } }] }` | 201 `{ match }`. **422** `{ error, details: { refused: [...] } }` if any player was not present that day. Nothing is saved if anyone is refused |
 
+### Trial squads
+| Method | Path | Who | Body | Success |
+|---|---|---|---|---|
+| GET | `/api/squads` | coach, scout | – | 200 `{ squads: Squad[] }`, newest date first. Optional `?sport=&date=`. Scout: non-Ready members are left out |
+| GET | `/api/squads/preview?sport=&date=` | coach | – | 200 `{ preview: SquadPreview }`: the ranking, nothing saved |
+| GET | `/api/squads/mine` | player | – | 200 `{ results: SquadResult[] }`: own result only, no other names |
+| GET | `/api/squads/:id` | coach | – | 200 `{ squad: SquadDetail }` |
+| POST | `/api/squads` | coach | `{ date, sport }` | 201 `{ squad: SquadDetail }` with the top 5 Ready. 409 if that sport already has a squad that date, 422 if nobody is Ready |
+| PATCH | `/api/squads/:id` | coach | `{ out?, in? }` (player ids): both swaps, `in` fills a free place, `out` removes | 200 `{ squad }`. **409 if locked**, 409 if `in` is already in a squad that date, 400 if `in` is another sport or not Ready, or the change would leave 0 or 6 |
+| POST | `/api/squads/:id/lock` | coach | – | 200 `{ squad }`. 409 if already locked or a member is no longer Ready |
+| DELETE | `/api/squads/:id` | coach | – | 200 `{ ok: true }`, drafts only. 409 if locked |
+
 ### Health
 | Method | Path | Who | Body | Success |
 |---|---|---|---|---|
@@ -360,14 +412,15 @@ backend/
     server.js             local only: connects DB and app.listen(PORT)
     constants.js          SPORTS, SPORT_STATS, ROLES, MARKS
     db.js                 cached Mongoose connection (serverless-safe)
-    models/               User.js, Player.js, Session.js, Match.js
+    models/               Academy.js, User.js, Player.js, Session.js, Match.js, Squad.js
     middleware/auth.js    requireAuth, requireRole(...roles)
     services/stats.js     attendance + Ready calculation (one place only)
     services/matchRules.js  who may go on a match sheet (pure function, unit-tested)
-    routes/               auth.js, players.js, sessions.js, matches.js
+    services/squad.js     trial squad ranking (pure function, unit-tested)
+    routes/               auth.js, academies.js, players.js, sessions.js, matches.js, squads.js, users.js
     utils/                httpError.js, validate.js, toJSON helpers (id instead of _id)
   scripts/seed.js
-  test/stats.test.js      node:test, covers the 75% boundary and match rule
+  test/                   node:test. squads.api.test.js runs the Phase 2 checks through the routes on an in-memory MongoDB
 ```
 
 ### `frontend/` : Next.js + TypeScript + Tailwind
@@ -407,6 +460,7 @@ frontend/
 - [x] B13. Seven sports with per-sport stat lines on matches (`stats`), `SPORT_STATS`, 16-player seed.
 - [x] B14. Scout access: `email` and `status` on `User`, `POST /api/auth/register-scout`, login by email with the pending 403, `/api/users/scouts` routes, scouts re-checked against the database on every request. Seed adds a pending scout `new.scout@example.com` / `scout123`.
 - [x] B15. Academies: `Academy` model, `academyId` on users, players, sessions and matches (session uniqueness is per academy), every route scoped to the signed-in academy, `register-academy`, `/api/academies`, `/api/academy`, coach accounts, scout sign-up per academy, account and academy re-read on every request. Seed adds Ranchi Hockey Academy; `npm run migrate:academies` links data from before academies to Dumka Sports Academy without deleting anything.
+- [x] B16. Trial squads (Phase 2): `Squad` model, `SCORE_STATS`, `services/squad.js`, `/api/squads` routes, unit and API tests (dev dependency `mongodb-memory-server-core`, which downloads a MongoDB binary on first test run, not on install). Seed adds Rohan, Sneha, Meera, Amit (cricket) and Ritu, Sameer (volleyball).
 - [x] B10. Deploy `backend/` to Vercel, set env vars, run seed against Atlas.
 
 ## 8. Frontend task list 
@@ -444,6 +498,7 @@ Independent from day one: work with `NEXT_PUBLIC_USE_MOCKS=true` until the backe
 - [x] F21. Academies: `/register-academy` (name, town, sports, coach login), "Register your academy" on the sign-in page, academy picker on scout sign-up, the academy's name in the sidebar, Academy settings for coaches (`/coach/academy`), a Coaches choice in Profiles (`components/CoachManager.tsx`), and every sport menu shows only the academy's sports. Mocks follow the same rules (demo storage key `academy-mock-db-v5`).
 - [x] F20. Profile management made compact: a Players / Scouts choice first (Scouts shows how many requests are waiting), then only that group's options (`components/PlayerManager.tsx`, `components/ScoutAccess.tsx`). Both "add" forms stay closed until their button is pressed, and the player list has a name filter.
 - [x] F17. Coach sidebar: new "Profiles" section (`/coach/profiles`) for profile management. Creating players moved out of Players, which is now a view. Edit links open the profile with the editor already open.
+- [x] F26. Trial squads: coach `/coach/squads` (date and sport, ranking with In/Out, short notice, pick) and `/coach/squads/[id]` (swap, remove, add, lock or discard with a confirm step); scout `/scout/squads`; player "Trial squad" card on `/me`. The sport bar applies. Mocks follow the same rules (`mocks/squads.ts`, demo storage key `academy-mock-db-v6`). Also fixed: profile charts now shrink when an open window gets narrower.
 - [x] F9. Deploy `frontend/` to Vercel with `BACKEND_URL` set. This is the live URL we submit: https://vibe-coding-challenge-2-0-nrg.vercel.app/
 
 ---
@@ -458,7 +513,7 @@ Academies: **Dumka Sports Academy** (Dumka, all 7 sports) holds everything below
 
 Dumka accounts: `coach / coach123`, `scout / scout123`, a pending scout `new.scout@example.com / scout123` (full seed only, for showing the approval flow), and one login per player: lowercase first name, password name + `123` (for example `dev / dev123`).
 
-16 players in 7 sports, each with 4 closed sessions and 2 matches with real stat lines: Football (Aarav, Bina, Chandan), Cricket (Dev, Esha, Farhan), Badminton (Gita, Harsh), Volleyball (Indu, Jay), Kabaddi (Kiran, Lakshmi), Hockey (Manoj, Nisha), Table Tennis (Omkar, Pooja). Not Ready: Chandan, Farhan, Harsh, Lakshmi. The Football table below is the one the four checks use.
+22 players in 7 sports, each on 4 closed sessions with real match stat lines: Football (Aarav, Bina, Chandan), Cricket (Dev, Esha, Farhan, Rohan, Sneha, Meera, Amit), Badminton (Gita, Harsh), Volleyball (Indu, Jay, Ritu, Sameer), Kabaddi (Kiran, Lakshmi), Hockey (Manoj, Nisha), Table Tennis (Omkar, Pooja). Not Ready: Chandan, Farhan, Harsh, Lakshmi. The Football table below is the one the four checks use.
 
 Football. Sessions (all closed): 2026-10-25, 2026-10-27, 2026-10-29, 2026-11-01. Matches: 2026-10-29 and 2026-11-01.
 
@@ -473,6 +528,17 @@ How each check is shown:
 2. Match 2026-11-01 scores Aarav and Bina. Adding Chandan returns 422 "absent that day".
 3. Chandan (50%) not Ready. Bina at exactly 75% with 2 matches is Ready.
 4. Log in as `scout`: sees Aarav and Bina only. Log in as `chandan`: sees only his own row. Calling `/api/players` directly gives the same filtered result.
+
+### Phase 2 checks (trial squads)
+1. **Six Ready cricketers.** By average runs: Dev 59.5, Rohan 48, Sneha 40, Meera 32, Esha 15.5 are in; Amit (6) is out. Farhan is not Ready, so is not listed. Coach → Trial squads → Cricket.
+2. **Four Ready.** Volleyball has exactly Jay, Sameer, Indu, Ritu: the squad is those four and says short.
+3. **Second sport, same day.** With Dev in the Cricket squad, `PATCH /api/squads/<another sport's squad that date>` with `{ "in": "<Dev's id>" }` answers 409. The screens never offer another sport's player, so this one is shown through the API.
+4. **After lock.** Lock a squad: the change buttons go, and `PATCH`, `lock` and `DELETE` answer 409.
+5. **Phase 1 still holds.** A closed session refuses new marks (409); an absent player is refused on a match (422).
+
+All five run automatically in `backend/test/squads.api.test.js`.
+
+`npm run seed:missing` also adds the six squad players to a Dumka academy seeded earlier, with their own marks and score lines, changing nothing that exists.
 
 ---
 

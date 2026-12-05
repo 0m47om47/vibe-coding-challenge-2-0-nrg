@@ -37,3 +37,20 @@ export function totalStats(sport: Sport, lines: StatLine[]): { field: StatField;
     return { field, total, average: lines.length ? Math.round((total / lines.length) * 10) / 10 : 0 };
   });
 }
+
+export const SQUAD_SIZE = 5;
+
+// The "match score" a trial squad is ranked by, per sport. Same table as SCORE_STATS in backend/src/constants.js.
+export const SCORE_STATS: Record<Sport, { keys: string[]; one: string; many: string }> = {
+  Football: { keys: ["goals"], one: "goal", many: "goals" },
+  Cricket: { keys: ["runs"], one: "run", many: "runs" },
+  Badminton: { keys: ["pointsWon"], one: "point won", many: "points won" },
+  Volleyball: { keys: ["points"], one: "point", many: "points" },
+  Kabaddi: { keys: ["raidPoints", "tacklePoints"], one: "raid and tackle point", many: "raid and tackle points" },
+  Hockey: { keys: ["goals"], one: "goal", many: "goals" },
+  "Table Tennis": { keys: ["pointsWon"], one: "point won", many: "points won" },
+};
+
+/** "59.5 runs a match", or "No score". */
+export const averageText = (sport: Sport, average: number | null) =>
+  average === null ? "No score" : `${average} ${average === 1 ? SCORE_STATS[sport].one : SCORE_STATS[sport].many} a match`;

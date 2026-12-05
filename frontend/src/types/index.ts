@@ -119,6 +119,59 @@ export interface Match {
   scores: ScoreEntry[];
 }
 
+export type SquadStatus = "draft" | "locked";
+
+// A trial squad of up to five for one sport on one date. A scout only ever receives members who are Ready.
+export interface Squad {
+  id: string;
+  date: string; // YYYY-MM-DD
+  sport: Sport;
+  status: SquadStatus;
+  short: boolean; // fewer than 5 names
+  members: SquadMember[]; // best average first
+}
+
+export interface SquadMember {
+  playerId: string;
+  playerName: string;
+  average: number | null; // average match score when the squad was last saved (frozen once locked). null = no score
+  ready: boolean; // Ready now
+}
+
+// A Ready player of the sport, with the average the ranking uses.
+export interface SquadCandidate {
+  playerId: string;
+  playerName: string;
+  average: number | null;
+  attendancePct: number;
+  matchesPlayed: number;
+}
+
+// One squad as the coach sees it: also who could be brought in (empty once locked).
+export interface SquadDetail extends Squad {
+  available: SquadCandidate[];
+}
+
+// GET /api/squads/preview (coach): the ranking for a sport and date, nothing saved.
+export interface SquadPreview {
+  date: string;
+  sport: Sport;
+  short: boolean;
+  picks: SquadCandidate[]; // the top five Ready players
+  out: SquadCandidate[]; // Ready, but below the top five
+  squadId?: string; // set when a squad for this sport and date already exists
+}
+
+// GET /api/squads/mine (player): their own result only.
+export interface SquadResult {
+  id: string;
+  date: string;
+  sport: Sport;
+  status: SquadStatus;
+  in: boolean;
+  average: number | null;
+}
+
 export interface ApiError {
   error: string; // human readable message, shown to the user as is
   details?: unknown; // e.g. { refused: [{ playerId, playerName, reason }] }

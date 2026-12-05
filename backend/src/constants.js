@@ -19,3 +19,17 @@ export const SESSION_STATUSES = ["open", "closed"];
 export const READY_ATTENDANCE_NUM = 3;
 export const READY_ATTENDANCE_DEN = 4;
 export const READY_MIN_MATCHES = 2;
+
+// Trial squads (AGENTS.md §3). The "match score" is these stats added up; a player is ranked by the average per match.
+// Same table in frontend/src/lib/sportStats.ts.
+export const SCORE_STATS = {
+  Football: ["goals"],
+  Cricket: ["runs"],
+  Badminton: ["pointsWon"],
+  Volleyball: ["points"],
+  Kabaddi: ["raidPoints", "tacklePoints"],
+  Hockey: ["goals"],
+  "Table Tennis": ["pointsWon"],
+};
+export const SQUAD_SIZE = 5;
+export const SQUAD_STATUSES = ["draft", "locked"];

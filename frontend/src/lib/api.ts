@@ -13,6 +13,10 @@ import type {
   ScoutAccount,
   SessionUser,
   Sport,
+  Squad,
+  SquadDetail,
+  SquadPreview,
+  SquadResult,
 } from "@/types";
 
 // NEXT_PUBLIC_USE_MOCKS=true runs the whole app on in browser mock data, no backend needed.
@@ -132,5 +136,15 @@ export const api = {
       opponent: string;
       scores: { playerId: string; stats: Record<string, number> }[];
     }) => request<{ match: Match }>("POST", "/matches", body),
+  },
+  squads: {
+    list: () => request<{ squads: Squad[] }>("GET", "/squads"),
+    preview: (sport: Sport, date: string) => request<{ preview: SquadPreview }>("GET", `/squads/preview${qs({ sport, date })}`),
+    mine: () => request<{ results: SquadResult[] }>("GET", "/squads/mine"),
+    get: (id: string) => request<{ squad: SquadDetail }>("GET", `/squads/${id}`),
+    create: (body: { date: string; sport: Sport }) => request<{ squad: SquadDetail }>("POST", "/squads", body),
+    change: (id: string, body: { out?: string; in?: string }) => request<{ squad: SquadDetail }>("PATCH", `/squads/${id}`, body),
+    lock: (id: string) => request<{ squad: SquadDetail }>("POST", `/squads/${id}/lock`),
+    discard: (id: string) => request<{ ok: true }>("DELETE", `/squads/${id}`),
   },
 };

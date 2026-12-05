@@ -19,7 +19,7 @@ import type { PlayerHistory, PlayerStats } from "@/types";
 
 function Panel({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
   return (
-    <Card className={`p-4 sm:p-6 ${className ?? ""}`}>
+    <Card className={`min-w-0 p-4 sm:p-6 ${className ?? ""}`}>
       <h2 className="title-3 mb-4 text-ink">{title}</h2>
       {children}
     </Card>

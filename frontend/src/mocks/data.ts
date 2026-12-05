@@ -41,12 +41,23 @@ export interface MockMatch {
   scores: { playerId: string; stats: Record<string, number> }[];
 }
 
+export interface MockSquad {
+  id: string;
+  academyId: string;
+  date: string;
+  sport: Sport;
+  status: "draft" | "locked";
+  members: { playerId: string; average: number | null }[];
+  others: { playerId: string; average: number | null }[];
+}
+
 export interface MockDb {
   academies: MockAcademy[];
   users: MockUser[];
   players: MockPlayer[];
   sessions: MockSession[];
   matches: MockMatch[];
+  squads: MockSquad[];
   seq: number;
 }
 
@@ -66,10 +77,10 @@ const SQUADS: Record<Sport, Squad> = {
     ],
   },
   Cricket: {
-    players: [["Dev", 19, 175, 64, "PPPP"], ["Esha", 18, 160, 50, "PPPA"], ["Farhan", 21, 178, 70, "APAP"]],
+    players: [["Dev", 19, 175, 64, "PPPP"], ["Esha", 18, 160, 50, "PPPA"], ["Farhan", 21, 178, 70, "APAP"], ["Rohan", 20, 180, 73, "PPPP"], ["Sneha", 19, 166, 55, "PPPP"], ["Meera", 18, 163, 53, "PPPP"], ["Amit", 21, 172, 66, "PPPA"]],
     matches: [
-      [1, "Deoghar Blasters", { Dev: { runs: 48, wickets: 1, catches: 1 }, Esha: { runs: 22, wickets: 3, catches: 0 }, Farhan: { runs: 0, wickets: 0, catches: 0 } }],
-      [2, "Godda Giants", { Dev: { runs: 71, wickets: 0, catches: 2 }, Esha: { runs: 9, wickets: 2, catches: 1 } }],
+      [1, "Deoghar Blasters", { Dev: { runs: 48, wickets: 1, catches: 1 }, Esha: { runs: 22, wickets: 3, catches: 0 }, Farhan: { runs: 0, wickets: 0, catches: 0 }, Rohan: { runs: 55, wickets: 0, catches: 1 }, Sneha: { runs: 36, wickets: 1, catches: 0 }, Meera: { runs: 33, wickets: 2, catches: 1 }, Amit: { runs: 5, wickets: 1, catches: 0 } }],
+      [2, "Godda Giants", { Dev: { runs: 71, wickets: 0, catches: 2 }, Esha: { runs: 9, wickets: 2, catches: 1 }, Rohan: { runs: 41, wickets: 1, catches: 0 }, Sneha: { runs: 44, wickets: 0, catches: 2 }, Meera: { runs: 31, wickets: 1, catches: 0 }, Amit: { runs: 7, wickets: 2, catches: 1 } }],
     ],
   },
   Badminton: {
@@ -80,10 +91,10 @@ const SQUADS: Record<Sport, Squad> = {
     ],
   },
   Volleyball: {
-    players: [["Indu", 19, 170, 56, "PPPP"], ["Jay", 20, 183, 72, "PAPP"]],
+    players: [["Indu", 19, 170, 56, "PPPP"], ["Jay", 20, 183, 72, "PAPP"], ["Ritu", 18, 171, 57, "PPPP"], ["Sameer", 21, 186, 76, "PPPP"]],
     matches: [
-      [2, "Pakur Spikers", { Indu: { points: 14, spikes: 9, blocks: 2, aces: 1 }, Jay: { points: 18, spikes: 12, blocks: 4, aces: 0 } }],
-      [3, "Sahibganj Net Club", { Indu: { points: 11, spikes: 6, blocks: 3, aces: 2 }, Jay: { points: 15, spikes: 10, blocks: 2, aces: 1 } }],
+      [2, "Pakur Spikers", { Indu: { points: 14, spikes: 9, blocks: 2, aces: 1 }, Jay: { points: 18, spikes: 12, blocks: 4, aces: 0 }, Ritu: { points: 9, spikes: 5, blocks: 1, aces: 3 }, Sameer: { points: 16, spikes: 11, blocks: 3, aces: 1 } }],
+      [3, "Sahibganj Net Club", { Indu: { points: 11, spikes: 6, blocks: 3, aces: 2 }, Jay: { points: 15, spikes: 10, blocks: 2, aces: 1 }, Ritu: { points: 13, spikes: 8, blocks: 2, aces: 1 }, Sameer: { points: 12, spikes: 7, blocks: 4, aces: 0 } }],
     ],
   },
   Kabaddi: {
@@ -168,5 +179,5 @@ export function seedDb(): MockDb {
     users.push({ id: `u9${i + 1}`, username: name.toLowerCase(), password: `${name.toLowerCase()}123`, role: "player", playerId: `p9${i}`, academyId: "a2" });
   }
 
-  return { academies, users, players, sessions, matches, seq: 100 };
+  return { academies, users, players, sessions, matches, squads: [], seq: 100 };
 }

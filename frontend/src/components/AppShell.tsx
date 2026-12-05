@@ -4,7 +4,7 @@ import Link from "next/link";
 import { BrandMark } from "@/components/BrandMark";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Calendar, GearSix, IdentificationCard, Medal, SignOut, SoccerBall, Users, UserCircle } from "@phosphor-icons/react";
+import { Calendar, GearSix, IdentificationCard, Medal, SignOut, SoccerBall, Users, UsersThree, UserCircle } from "@phosphor-icons/react";
 import { useAuth } from "@/components/AuthProvider";
 import { SportBar } from "@/components/SportFilter";
 import { PlayerSearch } from "@/components/PlayerSearch";
@@ -18,6 +18,7 @@ interface NavItem {
   label: string;
   icon: React.ReactNode;
   exact?: boolean;
+  also?: string; // another path prefix that counts as this item
 }
 
 const icon = { size: 18, "aria-hidden": true } as const;
@@ -28,14 +29,18 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/coach/players", label: "Players", icon: <Users {...icon} /> },
     { href: "/coach/sessions", label: "Sessions", icon: <Calendar {...icon} /> },
     { href: "/coach/matches", label: "Matches", icon: <SoccerBall {...icon} /> },
+    { href: "/coach/squads", label: "Trial squads", icon: <UsersThree {...icon} /> },
     { href: "/coach/profiles", label: "Profiles", icon: <IdentificationCard {...icon} /> },
   ],
-  scout: [{ href: "/scout", label: "Ready players", icon: <Medal {...icon} /> }],
+  scout: [
+    { href: "/scout", label: "Ready players", icon: <Medal {...icon} />, exact: true, also: "/scout/players" },
+    { href: "/scout/squads", label: "Trial squads", icon: <UsersThree {...icon} /> },
+  ],
   player: [{ href: "/me", label: "My profile", icon: <UserCircle {...icon} />, exact: true }],
 };
 
 // Pages whose lists follow the sport bar. Profiles, settings and single-record pages do not show it.
-const FILTERED_PAGES = new Set(["/coach", "/coach/players", "/coach/sessions", "/coach/matches", "/coach/profiles", "/scout"]);
+const FILTERED_PAGES = new Set(["/coach", "/coach/players", "/coach/sessions", "/coach/matches", "/coach/squads", "/coach/profiles", "/scout", "/scout/squads"]);
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
@@ -56,7 +61,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [open]);
 
-  const active = (i: NavItem) => (i.exact ? pathname === i.href : pathname.startsWith(i.href));
+  const active = (i: NavItem) =>
+    (i.exact ? pathname === i.href : pathname.startsWith(i.href)) || (!!i.also && pathname.startsWith(i.also));
 
   async function onLogout() {
     await logout();

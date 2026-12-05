@@ -30,14 +30,17 @@ Built for Vibe Coding Challenge 2.0 by team **NRG**. The brief asked for a desk 
 - Runs practice sessions: **Open**, mark each player **Present** or **Absent**, then **Close**. A closed session is locked
 - Records matches (date, sport, opponent) with each player's numbers for that sport, such as runs and wickets for cricket. Only players marked present that day can go on the sheet. A closed session has a button that opens the match form already set to that session's date and sport
 - Sees the **Ready board**: attendance, matches played and Ready status for every player
+- Picks a **trial squad** of 5 for one sport on one date from Ready players, ranked by average match score, changes names while it is a draft, then locks it
 - Manages players, scouts and other coaches in **Profiles**, and the academy's name, town and sports in **Academy settings**
 
 **Scout**
 - Asks an academy for access with an email address. A coach of that academy has to approve it first
 - Sees only the academy's **Ready** players, with full profiles
+- Sees the trial squads with each player's average, never anyone who is not Ready
 
 **Player**
 - Sees only their own profile: attendance over time, session history, matches and stats, and what is still missing to become Ready
+- Sees their own trial squad result: in or out, and their own average
 - Can update their own photo, height, weight and nationality
 
 **Ready** means at least **75% attendance** over closed sessions **and** at least **2 matches** played.
@@ -55,13 +58,27 @@ Every page works on phones, tablets and laptops (checked at 360, 390, 768, 1024 
 | Match: date, sport, opponent, per-player scores | [`backend/src/routes/matches.js`](backend/src/routes/matches.js), sport-specific stat fields in [`backend/src/constants.js`](backend/src/constants.js) | Coach → Matches → Record a match |
 | Only players present that day can be on the sheet | [`backend/src/services/matchRules.js`](backend/src/services/matchRules.js): anyone absent or unmarked is refused with **422**, naming each refused player, and nothing is saved | Seed: a Football match on 2026-11-01 with Chandan is refused, he was absent |
 | Ready = ≥ 75% attendance **and** ≥ 2 matches | `isReady` in [`backend/src/services/stats.js`](backend/src/services/stats.js), integer maths (`present × 4 ≥ held × 3`) so exactly 75% counts | Seed: Bina is at exactly 75% with 2 matches and is Ready; Chandan at 50% is not |
-| Scout sees only Ready players | Filtered on the server in `GET /api/players` and `GET /api/players/:id` (a non-Ready player answers **404**) | Sign in as scout: 12 Ready players, no Chandan |
+| Scout sees only Ready players | Filtered on the server in `GET /api/players` and `GET /api/players/:id` (a non-Ready player answers **404**) | Sign in as scout: 18 Ready players, no Chandan |
 | Player sees only their own row | Same routes: a player's list holds only themselves; anyone else's profile answers **404** | Sign in as a player: only that player |
 | Next.js + MongoDB + login with coach, player and scout roles | Next.js 16 frontend, Express + Mongoose backend, JWT in an httpOnly cookie, roles checked on every route | Sign-in page |
 | Deployed live on Vercel | Two Vercel projects, `frontend/` (the public URL) and `backend/` | [vibe-coding-challenge-2-0-nrg.vercel.app](https://vibe-coding-challenge-2-0-nrg.vercel.app/) |
 | Out of scope: payments, video, mobile app, chat, WhatsApp, maps | None of these are built | – |
 
 All visibility rules live in the backend. The frontend hides things too, but calling the API directly gives the same filtered answers.
+
+### Phase 2: trial squads
+
+| Requirement | Where it is enforced | How to see it |
+|---|---|---|
+| Squad of 5, one sport, one date, from Ready players only | [`backend/src/routes/squads.js`](backend/src/routes/squads.js), [`backend/src/services/squad.js`](backend/src/services/squad.js) | Coach → Trial squads |
+| Ready is unchanged and a score never changes it | The ranking only reads `ready` from `services/stats.js` | Farhan is not Ready, so is not ranked |
+| Ordered by average match score, no score last, top 5 in | `compareCandidates` and `pickSquad`; the score per sport is `SCORE_STATS` in [`backend/src/constants.js`](backend/src/constants.js) (cricket: runs) | **Check 1:** pick Cricket: six are Ready, five are in, Amit is out |
+| Fewer than 5 Ready: a short squad, and the desk says so | `short` on every squad | **Check 2:** pick Volleyball: four names and a "Short squad" notice |
+| One squad per player per date | Checked first on every change, and held by a unique database index | **Check 3:** `PATCH` Dev into another sport's squad on the same date: **409** (the screens never offer another sport's player) |
+| A name can change until lock, then it stays | Writes only match `status: "draft"`; after lock, change, lock and discard answer **409** | **Check 4:** lock a squad, the change buttons go |
+| Phase 1 still holds | Session and match code is unchanged | **Check 5:** a closed session refuses marks; an absent player is refused on a match |
+| Scout sees the squad and averages, no non-Ready player | Filtered on the server in `GET /api/squads` | Scout → Trial squads |
+| Player sees only their own result | `GET /api/squads/mine` sends no other name | Sign in as `amit / amit123` after the cricket squad is picked: out, with his own average |
 
 ### Beyond the brief
 
@@ -127,9 +144,9 @@ No secrets are committed. Both folders have an `.env.example`.
 |---|---|
 | `npm run seed` | Wipes the database and loads both demo academies |
 | `npm run seed:empty` | Wipes it and loads only Dumka's coach and scout, to run the checks from scratch |
-| `npm run seed:missing` | Wipes nothing: adds each demo academy only if it is not there yet. This is how the live database was filled, so it keeps anything created on the live site |
+| `npm run seed:missing` | Wipes nothing: adds each demo academy only if it is not there yet, and any missing trial squad players to Dumka. This is how the live database was filled, so it keeps anything created on the live site |
 | `npm run migrate:academies` | For a database filled before academies existed: links everything to Dumka Sports Academy, deletes nothing |
-| `npm test` | Unit tests |
+| `npm test` | Unit and API tests |
 
 ---
 
@@ -144,6 +161,7 @@ All of them work on the [live app](https://vibe-coding-challenge-2-0-nrg.vercel.
 | Player | `dev` | `dev123` | Cricket, Ready |
 | Player | `bina` | `bina123` | Football, exactly 75% attendance, Ready |
 | Player | `chandan` | `chandan123` | Football, 50% attendance, not Ready |
+| Player | `amit` | `amit123` | Cricket, Ready but sixth by average, so out of the top 5 |
 | Pending scout | `new.scout@example.com` | `scout123` | Waits for a coach to approve |
 | Other academy's coach | `ranchi` | `ranchi123` | Ranchi Hockey Academy (players `sahil`, `tanvi`): sees only its own 2 players, never Dumka's |
 
@@ -180,6 +198,7 @@ All responses are JSON. Errors are always `{ "error": "message", "details"?: ...
 | Players | `GET /api/players` · `GET /api/players/:id` · `GET /api/players/:id/history` · `POST /api/players` · `PATCH /api/players/:id` · `POST /api/players/:id/photo-signature` |
 | Sessions | `GET /api/sessions` · `POST /api/sessions` · `GET /api/sessions/:id` · `PATCH /api/sessions/:id/attendance` · `POST /api/sessions/:id/close` |
 | Matches | `GET /api/matches` · `GET /api/matches/eligible` · `POST /api/matches` |
+| Trial squads | `GET /api/squads` · `GET /api/squads/preview` · `GET /api/squads/mine` · `GET /api/squads/:id` · `POST /api/squads` · `PATCH /api/squads/:id` · `POST /api/squads/:id/lock` · `DELETE /api/squads/:id` |
 | Accounts | `GET/POST /api/users/scouts` · `PATCH /api/users/scouts/:id/approve` · `DELETE /api/users/scouts/:id` · `GET/POST /api/users/coaches` · `DELETE /api/users/coaches/:id` |
 
 Status codes are used as meant: 400 bad input, 401 not signed in, 403 wrong role, 404 not found or not yours, 409 conflict (a locked session, a duplicate), 422 a match with players who were not present.
@@ -201,11 +220,11 @@ Status codes are used as meant: 400 bad input, 401 not signed in, 403 wrong role
 ## Tests
 
 ```bash
-cd backend && npm test             # unit tests (node --test)
+cd backend && npm test             # unit and API tests (node --test)
 cd frontend && npm run typecheck   # TypeScript, no emit
 ```
 
-The unit tests cover the Ready rule, including the exact-75% boundary and integer maths, the attendance percentages, the "academy best" figures behind the radar, and Cloudinary request signing, which is checked against Cloudinary's documented example.
+The API tests run all five Phase 2 checks through the real routes against a MongoDB held in memory (the first run downloads the MongoDB binary). The unit tests cover the squad ranking, the Ready rule, including the exact-75% boundary and integer maths, the attendance percentages, the "academy best" figures behind the radar, and Cloudinary request signing, which is checked against Cloudinary's documented example.
 
 The four checks from the brief can also be run by hand with the seed data, as listed in [`AGENTS.md`](AGENTS.md) §9.
 
@@ -218,12 +237,12 @@ backend/
   src/
     app.js              Express app, routes, central error handler
     middleware/auth.js  cookie → account → academy, role checks
-    models/             Academy, User, Player, Session, Match
-    routes/             auth, academies, players, sessions, matches, users
-    services/           stats (Ready), matchRules, peers, cloudinary
+    models/             Academy, User, Player, Session, Match, Squad
+    routes/             auth, academies, players, sessions, matches, squads, users
+    services/           stats (Ready), matchRules, squad, peers, cloudinary
     utils/              validation, academy helpers, JSON shapes
   scripts/              seed, migrate-academies
-  test/                 unit tests
+  test/                 unit and API tests
 frontend/
   src/
     app/                pages: login, register-academy, register, coach/*, scout, me
